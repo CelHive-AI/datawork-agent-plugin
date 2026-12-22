@@ -2,6 +2,12 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
+## Unreleased (next release)
+
+- Added structured capability discovery to System MCP `health_check` (`mode`: `full` | `readonly`, `capabilities`: `read` / `provision` / `ingestion` / `batch_ingest` / `data_source_sync`, and `instance_version`) and updated `docs/mcp-tools.md` & `SKILL.md` so agents plan read vs write flows upfront (`#356`).
+- Added generic AI agent auto-configuration protocol in `README.md` and `--auto-name` host slugging + `dw_sys_`/`dw_mcp_` endpoint prefix auto-routing in `configure-codex-system-mcp.sh`.
+- Documented the Admin `/admin/plugins` one-time Token onboarding card (`Codex` / `AGY` / `Claude` / generic JSON env-var snippets), `GET /v1/health/version`, and multi-sheet `.xlsx` ingestion parity (`#339`, `#356`).
+
 ## 1.3.0-rc.4
 
 - Synchronized plugin package version with the main DataWork release version (`1.3.0-rc.4`).

@@ -22,9 +22,12 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 请向您的 DataWork 企业管理员获取服务地址（`DATAWORK_ORIGIN`，如 `https://datawork.example.com`）与对应 Token：
 
 ### 方式 A：接入 System MCP（`dw_sys_...`，推荐个人日常检索与协作）
-1. 企业管理员登录 DataWork 后台，进入 **插件市场 → 系统插件 Token**（`/admin/plugins`）。
-2. 选择目标用户与客户端类型（`codex`、`workbuddy`、`qoder`、`other`），签发一个具备有效期的 Token。
-3. 复制**仅展示一次**的明文 Token，存入本地密钥管理工具或 Shell 环境变量。
+1. 企业管理员登录 DataWork 后台，进入 **插件市场 → 系统插件 Token**（`/admin/plugins`），页面顶部会显示当前实例的运行模式（`只读模式` / `完整读写模式`）与版本号。
+2. 选择目标用户与客户端类型（`codex`、`claude`、`workbuddy`、`qoder`、`cursor`、`other`），签发一个具备有效期的 Token（1–90 天）。
+3. 签发成功后，页面会自动弹出一次性**「一键接入配置卡片」**：
+   - 自动基于当前实例地址派生隔离名称 `datawork-<slug>` 与推荐环境变量 `DATAWORK_<SLUG>_TOKEN`；
+   - 支持切换 **Codex** / **AGY** / **Claude** / **通用 JSON** 四种安全环境变量注入视图并一键复制接入命令与首测验证提示词（不向磁盘配置文件写入明文 Token）；
+   - 请立即复制明文 Token 存入本地密钥管理或 Shell 环境变量；**关闭卡片后页面会立即清除明文且不可回看**。
 4. 设备退役或测试结束后，可在同一页面立即吊销（实时生效，后续请求立即返回 HTTP `401`）。
 
 ### 方式 B：接入 Agent Bot MCP（`dw_mcp_...`，面向自动化问答场景）
@@ -195,9 +198,13 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
      - System MCP：`datawork-<slug>` + 环境变量 `DATAWORK_<SLUG>_TOKEN`
      - Agent Bot MCP：`datawork-<slug>-bot` + 环境变量 `DATAWORK_<SLUG>_BOT_TOKEN`
    - Codex 客户端可直接执行 `./configure-codex-system-mcp.sh --auto-name` 自动完成端点识别与隔离命名，绝不覆盖已有配置。
-4. **配置后自动自检与只读/读写能力感知**：
-   - 注册完成后立即调用 `health_check` 与 `list_knowledge_bases`，向用户汇报实例状态与可见知识库；
-   - 若写操作工具（如 `create_knowledge_base` / `upload_document`）返回 `503 service_unavailable`，说明该实例当前为只读模式（如公共演示环境或只读试用机），应明确提示用户而非重复重试。
+4. **配置后自动自检与 `health_check` 能力矩阵感知**：
+   - 注册完成后立即调用 `health_check` 与 `list_knowledge_bases`，直接读取返回的：
+     - `mode`：`'full'`（开启服务端建库/入库写能力）或 `'readonly'`（只读模式）；
+     - `capabilities`：`{ read: true, provision, ingestion, batch_ingest, data_source_sync }`；
+     - `instance_version`：服务端运行版本号；
+     - `scope`：当前用户授权企业、权限数量与可见知识库数量。
+   - 根据 `health_check.capabilities` 提前规划只读检索或建库/入库动作，避免在只读实例上盲目调用写工具触发 `503 service_unavailable`；如某项写能力为 `false`，直接向用户说明当前实例运行模式即可。
 
 ---
 
@@ -206,12 +213,12 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
 ### 4.1 在 Agent 对话中直接首测
 配置完成后，重启或新开会话，向 Agent 发送：
 
-> **“请先调用 DataWork 的健康检查确认连接正常，列出我有权限访问的知识库，并帮我检索一下最新核心文档。”**
+> **“请先调用 `health_check` 检查当前 DataWork 实例的连接状态与读写能力（`mode` / `capabilities`），再列出我有权限访问的知识库，并帮我检索一下最新核心文档。”**
 
 **预期效果**：
-1. Agent 自动调用 `health_check`，返回实例状态与当前用户授权范围；
+1. Agent 自动调用 `health_check`，汇报实例运行模式（`full` / `readonly`）、能力矩阵（`capabilities`）、版本号与当前用户授权范围；
 2. Agent 调用 `list_knowledge_bases` 列出当前账号可见的知识库；
-3. Agent 调用 `retrieve` 返回带准确来源文件与页码/切片引用的回答（需要查看原件时会调用 `get_document_source`）。
+3. Agent 调用 `retrieve` 返回带准确来源文件与页码/切片引用的回答（支持按页追问如“第 23 页”；需要查看原件时会调用 `get_document_source`）。
 
 ### 4.2 命令行 `curl` 连通性自检
 ```sh

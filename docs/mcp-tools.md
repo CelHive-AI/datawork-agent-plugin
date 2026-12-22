@@ -18,8 +18,13 @@ Authenticate with a management-issued user token (`Authorization: Bearer dw_sys_
 
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |
-| `health_check` | Read-only | Authenticated `dw_sys_` | `{}` | Verify service health (`ok` / `degraded` / `unavailable`), instance info, authorized scope summary, and core dependency readiness. Safe to call immediately after client setup. |
+| `health_check` | Read-only | Authenticated `dw_sys_` | `{}` | Verify service health (`ok` / `degraded` / `unavailable`), deployment `mode` (`full` / `readonly`), structured server `capabilities` (`read`, `provision`, `ingestion`, `batch_ingest`, `data_source_sync`), `instance_version`, instance info, authorized scope summary, and core dependency readiness. Call immediately after client setup to discover whether write tools are enabled before invoking mutations. |
 | `list_knowledge_bases` | Read-only | `knowledge_base.read` (`document.read` if `include_document_fields=true`) | `organization_id?`, `type?` (`default`\|`faq`\|`custom`\|`data`), `status?` (`active`), `limit?` (1–100), `cursor?`, `include_document_fields?` | List authorized active knowledge bases with pagination (`next_cursor`) and optional filterable document profile fields. |
+
+`health_check` capability matrix fields (returned on authenticated `/v1/mcp` calls):
+- `mode`: `'full'` when server provisioning or ingestion write flags are enabled; `'readonly'` otherwise.
+- `capabilities`: `{ read: true, provision, ingestion, batch_ingest, data_source_sync }` — inspect these booleans before attempting write tools so read-only deployments do not needlessly hit `503 service_unavailable`.
+- `instance_version`: running DataWork application version string.
 
 ### 1.2 Retrieval, Relations & Original Source (5 Tools)
 

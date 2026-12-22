@@ -18,6 +18,7 @@ For automated pipelines (scheduled ingestion, large file downloads > 10 MiB, or 
 | --- | --- |
 | `GET /v1/health/live` | Process liveness probe (`200`). |
 | `GET /v1/health/ready` | Readiness check (`200 ready` / `503 not_ready`) across DB, vector store, object storage, and model config. |
+| `GET /v1/health/version` | Runtime application version, build tag, and git SHA metadata. |
 
 ### Knowledge Bases & Pipelines
 
@@ -31,7 +32,7 @@ For automated pipelines (scheduled ingestion, large file downloads > 10 MiB, or 
 
 | Method & Path | Required Permission | Description |
 | --- | --- | --- |
-| `POST /v1/rag/retrieve` | `rag.retrieve` (+ `document.read` for `version_ids`) | Hybrid document evidence retrieval (`retrieval_profile_id: "baseline-v1"`) returning citations, scores, and `publication_snapshot`. |
+| `POST /v1/rag/retrieve` | `rag.retrieve` (+ `document.read` for `version_ids`) | Hybrid document evidence retrieval (`retrieval_profile_id: "baseline-v1"`, supports explicit page/slide targeting such as `第23页`) returning citations, scores, and `publication_snapshot`. |
 | `POST /v1/rag/retrieve/files` | `rag.retrieve` + `document.read` | Find published files by filename, title, `document_ids`, or typed profile `field_filters`. |
 
 > Note: Legacy `POST /v1/rag/query` is retired (`410 Gone`). Use `POST /v1/rag/retrieve` (or MCP `retrieve`) for evidence retrieval and `POST /v1/mcp/agent` (`ask_agent`) for published QA Bot answers.
@@ -41,7 +42,7 @@ For automated pipelines (scheduled ingestion, large file downloads > 10 MiB, or 
 | Method & Path | Required Permission | Description |
 | --- | --- | --- |
 | `POST /v1/knowledge-bases/{id}/uploads` | `document.write` | Stage a single `multipart/form-data` `file` and obtain a 15-minute `upload_ref` (`ur_...`) for MCP `upload_document` or REST batch ingestion. |
-| `POST /v1/knowledge-bases/{id}/documents` | `document.write` | Direct single-file upload (`multipart/form-data`, optional `Idempotency-Key`, `confirm_new_version`). Produces a `ready` version after processing. |
+| `POST /v1/knowledge-bases/{id}/documents` | `document.write` | Direct single-file upload (`multipart/form-data`, optional `Idempotency-Key`, `confirm_new_version`; supports multi-sheet `.xlsx` workbooks matching Admin ingestion). Produces a `ready` version after processing. |
 | `POST /v1/knowledge-bases/{id}/documents/batch` | `document.write` | Submit 1–10 `{ upload_ref, idempotency_key }` items (total ≤ 500 MB) as a durable ingestion batch. |
 | `GET /v1/knowledge-bases/{id}/documents/batch?batch_id=...` | `document.read` | Poll durable batch admission and per-file job statuses. |
 | `GET /v1/knowledge-bases/{id}/documents/{docId}` | `document.read` | Get latest and currently published version metadata. |
