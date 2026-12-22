@@ -1,0 +1,20 @@
+{
+  "name": "datawork",
+  "interface": {
+    "displayName": "DataWork"
+  },
+  "plugins": [
+    {
+      "name": "datawork-agent",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,226 @@
+# DataWork Agent Plugin
+
+**CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），提供 `datawork-knowledge` Skill 与标准化接入指引，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
+
+---
+
+## 概览：两套独立 MCP 端点
+
+DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端点：
+
+| Server 名称 | 端点路径 | 凭证类型 | 权限边界与工具能力 |
+| --- | --- | --- | --- |
+| `datawork-system` | `POST /v1/mcp` | 管理员签发的用户 Token（`dw_sys_...`） | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **22 个工具**：健康检查、知识库发现、混合检索/文件检索/跨文件证据比对、文件关联、受下载策略保护的原件获取（`get_document_source`）、版本与任务管理、外部数据源同步及可选受控写操作 |
+| `datawork-agent-bot` | `POST /v1/mcp/agent` | 专用 Bot 凭证（`dw_mcp_...`） | 仅限于已发布的 `qa_agent` 业务场景 × 已启用的 `wecom_mcp_server` 连接器 × 绑定知识库交集，提供 **4 个工具**：`ask_agent`、`get_agent_info`、`health_check`、`get_agent_file` |
+
+> **零密钥安全边界**：请始终通过客户端原生密钥管理或环境变量注入 Token。切勿将任何真实 Token 写入本仓库、`mcp.json`、Skill、提示词或 Git 提交历史。
+
+---
+
+## 1. 准备工作：在 DataWork 控制台获取凭证
+
+请向您的 DataWork 企业管理员获取服务地址（`DATAWORK_ORIGIN`，如 `https://datawork.example.com`）与对应 Token：
+
+### 方式 A：接入 System MCP（`dw_sys_...`，推荐个人日常检索与协作）
+1. 企业管理员登录 DataWork 后台，进入 **插件市场 → 系统插件 Token**（`/admin/plugins`）。
+2. 选择目标用户与客户端类型（`codex`、`workbuddy`、`qoder`、`other`），签发一个具备有效期的 Token。
+3. 复制**仅展示一次**的明文 Token，存入本地密钥管理工具或 Shell 环境变量。
+4. 设备退役或测试结束后，可在同一页面立即吊销（实时生效，后续请求立即返回 HTTP `401`）。
+
+### 方式 B：接入 Agent Bot MCP（`dw_mcp_...`，面向自动化问答场景）
+1. 在 **业务场景**（`/admin/scenarios`）发布 `qa_agent` 场景并绑定 `wecom_mcp_server` 连接器。
+2. 在 **外部连接 → 对外 Agent MCP 服务**（`/admin/connectors`）开启 `mcp-enabled` 开关，签发专用 `dw_mcp_...` 凭证。
+3. 可在 **插件市场 → Agent 插件使用统计**（`/admin/plugins`）查看聚合调用量、耗时与客户端分布。
+
+---
+
+## 2. 客户端安装与配置
+
+### 2.1 Codex CLI
+
+#### ① 安装 `datawork-knowledge` Skill
+
+- **方式 1：作为本地 Codex Marketplace 克隆（推荐）**
+  本仓库根目录已内置标准清单 `.agents/plugins/marketplace.json`（`source.path: "./"`）：
+  ```sh
+  git clone https://github.com/CelHive-AI/datawork-agent-plugin.git ~/codex-marketplaces/datawork
+  ```
+  在 Codex 客户端中将 `~/codex-marketplaces/datawork` 注册为本地插件市场后，安装并启用 `datawork-agent@datawork` 即可加载 `datawork-knowledge` Skill。
+
+- **方式 2：直接复制 Skill 目录（无需配置 Marketplace，即插即用）**
+  ```sh
+  git clone https://github.com/CelHive-AI/datawork-agent-plugin.git /tmp/datawork-agent-plugin
+  mkdir -p ~/.codex/skills
+  cp -R /tmp/datawork-agent-plugin/skills/datawork-knowledge ~/.codex/skills/datawork-knowledge
+  ```
+  > 如需按项目生效，也可将 `skills/datawork-knowledge` 复制到目标项目的 `.agents/skills/datawork-knowledge`。
+
+#### ② 注册 MCP 服务
+
+先将环境变量持久化到你的 Shell 配置文件（如 `~/.zshrc`、`~/.bashrc`）或系统密钥管理中，**避免重开终端后客户端读不到 Token 而报 `400/401`**：
+
+```sh
+export DATAWORK_ORIGIN="https://datawork.example.com"
+export DATAWORK_SYSTEM_TOKEN="dw_sys_..."
+```
+
+- **macOS / Linux（使用仓库自带脚本，自动校验并防误覆盖）**：
+  ```sh
+  cd ~/codex-marketplaces/datawork
+  ./configure-codex-system-mcp.sh
+  codex mcp get datawork-system
+  ```
+- **Windows / 任意平台（直接使用 `codex` 命令，无需运行 `.sh`）**：
+  ```sh
+  codex mcp add datawork-system \
+    --url "$DATAWORK_ORIGIN/v1/mcp" \
+    --bearer-token-env-var DATAWORK_SYSTEM_TOKEN
+  codex mcp get datawork-system
+  ```
+- **同一台机器连接多个隔离 DataWork 环境**（例如 `tenant-a` 与 `tenant-b`）：
+  ```sh
+  export DATAWORK_TENANT_A_TOKEN="dw_sys_..."
+  DATAWORK_ORIGIN="https://tenant-a.example.com" \
+  DATAWORK_MCP_NAME="datawork-tenant-a" \
+  DATAWORK_TOKEN_ENV_VAR="DATAWORK_TENANT_A_TOKEN" \
+    ./configure-codex-system-mcp.sh
+  ```
+- **按需额外注册 Agent Bot MCP**：
+  ```sh
+  export DATAWORK_AGENT_BOT_TOKEN="dw_mcp_..."
+  codex mcp add datawork-agent-bot \
+    --url "$DATAWORK_ORIGIN/v1/mcp/agent" \
+    --bearer-token-env-var DATAWORK_AGENT_BOT_TOKEN
+  ```
+
+> 说明：如从上游 monorepo 检出安装而非独立分发仓，请使用 `./plugins/datawork-agent` 作为插件目录路径。
+
+---
+
+### 2.2 Antigravity CLI (`agy`) — 已通过端到端实测
+
+在本仓库根目录执行插件校验与安装（自动加载 `datawork-knowledge` Skill）：
+
+```sh
+git clone https://github.com/CelHive-AI/datawork-agent-plugin.git
+cd datawork-agent-plugin
+
+agy plugin validate . --strict --json
+agy plugin install .
+agy plugin list --json
+```
+
+> 如从 monorepo 检出安装，请将上述命令中的 `.` 替换为 `./plugins/datawork-agent`。
+
+注册 MCP 服务（按需注册一个或两个）：
+
+```sh
+export DATAWORK_ORIGIN="https://datawork.example.com"
+export DATAWORK_SYSTEM_TOKEN="dw_sys_..."
+
+# 用户级 System MCP（/v1/mcp，22 个工具）
+agy mcp add --header "Authorization: Bearer $DATAWORK_SYSTEM_TOKEN" \
+  datawork-system "$DATAWORK_ORIGIN/v1/mcp"
+
+# 专用 Agent Bot MCP（/v1/mcp/agent，4 个工具，按需）
+export DATAWORK_AGENT_BOT_TOKEN="dw_mcp_..."
+agy mcp add --header "Authorization: Bearer $DATAWORK_AGENT_BOT_TOKEN" \
+  datawork-agent-bot "$DATAWORK_ORIGIN/v1/mcp/agent"
+
+agy mcp list
+```
+
+卸载与清理：
+
+```sh
+agy mcp remove datawork-system
+agy mcp remove datawork-agent-bot
+agy plugin uninstall datawork-agent
+```
+
+---
+
+### 2.3 Claude Code / Cursor / WorkBuddy / Qoder / 通用 Streamable HTTP 客户端
+
+#### Claude Code CLI（一行注册）
+```sh
+claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
+  --header "Authorization: Bearer $DATAWORK_SYSTEM_TOKEN"
+```
+
+#### 通用 MCP 客户端 JSON 配置模板（Cursor / WorkBuddy / Qoder 等）
+在客户端的 MCP 配置界面或配置文件（如 `~/.cursor/mcp.json`）中，选择 **Streamable HTTP** 类型并填入（请使用客户端支持的环境变量或密钥存储替换 `<dw_sys_...>`）：
+
+```json
+{
+  "mcpServers": {
+    "datawork-system": {
+      "type": "http",
+      "url": "https://datawork.example.com/v1/mcp",
+      "headers": {
+        "Authorization": "Bearer <dw_sys_...>"
+      }
+    },
+    "datawork-agent-bot": {
+      "type": "http",
+      "url": "https://datawork.example.com/v1/mcp/agent",
+      "headers": {
+        "Authorization": "Bearer <dw_mcp_...>"
+      }
+    }
+  }
+}
+```
+
+> 也可将 `skills/datawork-knowledge/SKILL.md` 导入支持 Agent Skills 的客户端，以获得标准的检索、引用保留与防提示词注入约束。
+
+---
+
+## 3. 一分钟验证（Quick Verify）
+
+### 3.1 在 Agent 对话中直接首测
+配置完成后，重启或新开会话，向 Agent 发送：
+
+> **“请先调用 DataWork 的健康检查确认连接正常，列出我有权限访问的知识库，并帮我检索一下最新核心文档。”**
+
+**预期效果**：
+1. Agent 自动调用 `health_check`，返回实例状态与当前用户授权范围；
+2. Agent 调用 `list_knowledge_bases` 列出当前账号可见的知识库；
+3. Agent 调用 `retrieve` 返回带准确来源文件与页码/切片引用的回答（需要查看原件时会调用 `get_document_source`）。
+
+### 3.2 命令行 `curl` 连通性自检
+```sh
+curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
+  -H "Authorization: Bearer $DATAWORK_SYSTEM_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"health_check","arguments":{}}}'
+```
+
+---
+
+## 4. 常见问题与错误码排查
+
+| HTTP / 工具错误码 | 常见原因 | 解决方案 |
+| --- | --- | --- |
+| `400 invalid_context`（`/v1/mcp`） | 缺少 `dw_sys_` Token、环境变量未对客户端生效，或误将 `dw_mcp_` 发给了 `/v1/mcp` | 确认 `Authorization: Bearer dw_sys_...` 且环境变量已持久化到 Shell / 密钥管理 |
+| `401 unauthorized` | Token 已过期/被吊销/格式错误、账号已停用，或误将 `dw_sys_` 发给了 `/v1/mcp/agent` | 联系管理员签发匹配端点的新 Token 并检查用户状态 |
+| `403 forbidden`（`/v1/mcp/agent`） | 连接器未开启 `mcp-enabled`，或绑定的 `qa_agent` 场景未发布 | 在 `/admin/connectors` 开启开关并在 `/admin/scenarios` 确认已发布 |
+| `403 scope_violation` / `permission_denied` | 缺少目标知识库读/写权限或受知识库 `download_policy` 限制 | 联系管理员在 `/admin/users` 调整组织与知识库权限 |
+| `405 Method Not Allowed` | 向 MCP 端点发送了 `GET` 或 `DELETE` 请求 | 确认客户端使用 Streamable HTTP `POST`，并携带 `Accept: application/json, text/event-stream` |
+| `409 conflict`（同步工具） | 外部数据源连接已暂停、失效或凭证过期 | 在 `/admin/connectors` 重新验证或轮换连接器凭证 |
+| `503 service_unavailable`（写操作工具） | 当前环境以只读模式运行（未开启建库/写入功能） | 只读演示环境属预期行为；如需写操作，请联系管理员开启服务端写入能力 |
+
+---
+
+## 5. 安全边界与更多文档
+
+- **凭证严格隔离**：切勿混用用户级 `dw_sys_...` Token 与 Bot 级 `dw_mcp_...` 凭证。
+- **Agent Plugins 1.0.0 规范边界**：Agent Plugins 1.0.0 将 `mcp.json` 中的 headers 视为静态数据且禁止环境变量展开，因此本包刻意保持 `mcp.json` 中 `mcpServers: {}` 为空，由宿主客户端安全管理鉴权信息。
+- **传输安全**：生产环境必须使用 **HTTPS**；如管理员在受控试用/演示环境提供了 HTTP 地址，请显式设置 `DATAWORK_ORIGIN`，仅使用短期 Token 并在测试结束后立即吊销。
+- **详细参考文档**：
+  - [MCP 工具参考手册（`docs/mcp-tools.md`）](./docs/mcp-tools.md) — 22 个 System MCP 工具与 4 个 Agent Bot MCP 工具的完整参数、权限与错误码说明。
+  - [Public REST API 快速参考（`docs/public-api.md`）](./docs/public-api.md) — 自动化入库、检索、任务轮询与大文件原件下载（> 10 MiB）接口说明。
+  - [版本变更记录（`CHANGELOG.md`）](./CHANGELOG.md) — 随 DataWork 主版本同步的发布记录。
+- **开源协议**：基于 [Apache License 2.0](./LICENSE) 分发。
+- **技术支持**：环境地址、Token 签发与权限问题请联系您的 DataWork 企业管理员。
