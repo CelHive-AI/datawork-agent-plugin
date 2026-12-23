@@ -2,6 +2,8 @@
 
 **CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），内置 **4 项场景化专业 Skill** 与标准化接入工具，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
 
+**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**。安装 Skills 后还要添加、信任并启用 MCP 连接器，再完成 OAuth 授权。
+
 ## 内置 Skills 总览（共 4 项）
 
 | Skill 名称 | 触发场景与核心职责 |
@@ -40,7 +42,7 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 
 ### 方式 A：接入 System MCP（`dw_sys_...`，个人自助签发或管理员签发）
 1. **个人自助签发（推荐，无需联系管理员）**：任意已登录成员点击左下角账户菜单 → **Agent 插件与 MCP 接入**（`/settings/plugins`），即可为本人签发 1–90 天有效期的 `dw_sys_...` Token（实时继承本人权限，管理员仍可在后台审计与强制吊销）。
-2. **管理员集中签发**：企业管理员也可登录 DataWork 后台，进入 **插件市场 → 系统插件 Token**（`/admin/plugins`），页面顶部会显示当前实例的运行模式（`只读模式` / `完整读写模式`）与版本号，选择目标用户与客户端类型（`codex`、`agy`、`claude`、`workbuddy`、`qoder`、`cursor`、`other`）签发 Token（1–90 天）。
+2. **管理员集中签发**：企业管理员也可登录 DataWork 后台，进入 **插件市场 → 系统插件 Token**（`/admin/plugins`），页面顶部会显示当前实例的运行模式（`只读模式` / `已开放写入功能`）与版本号，选择目标用户与客户端类型（`codex`、`agy`、`claude`、`workbuddy`、`qoder`、`cursor`、`other`）签发 Token（1–90 天）。
 3. 签发成功后，页面会自动弹出一次性**「一键接入配置卡片」**：
    - 自动基于当前实例地址派生隔离名称 `datawork-<slug>` 与推荐环境变量 `DATAWORK_<SLUG>_TOKEN`；
    - 支持切换 **Codex** / **AGY** / **Claude** / **通用 JSON** 四种接入视图并一键复制接入命令与首测验证提示词（其中 Codex 通过 `--bearer-token-env-var` 仅保存环境变量名；AGY / Claude 在本机注册时由当前 Shell 展开环境变量写入本机客户端配置，切勿外泄或提交本机配置文件）；
@@ -185,7 +187,53 @@ agy plugin uninstall datawork-agent
 
 ---
 
-### 2.3 Claude Code / Cursor / WorkBuddy / Qoder / 通用 Streamable HTTP 客户端
+### 2.3 WorkBuddy
+
+当前 WorkBuddy 需要分开安装 Skills 和配置 MCP。Skills 提供操作指引，连接器负责访问 DataWork。已有可用连接时，更新 Skills 不需要重建连接或撤销授权。
+
+#### 第一步　单独安装四个 Skills
+
+从仓库的 [skills 目录](./skills/) 分别导入 `datawork-auth-setup`、`datawork-knowledge`、`datawork-file-search` 和 `datawork-upload-ingest`。保留目录名和每个目录中的 `SKILL.md`。macOS 用户可将这四个目录放入 `~/.workbuddy-ai/skills/`。在 WorkBuddy 中检查四项是否已加载。更新时保留本地定制内容。
+
+#### 第二步　添加自定义 MCP 连接器
+
+先确认服务器地址和端口。打开 **连接器管理 → 右上角「自定义连接器」**，选择 Streamable HTTP，填写 DataWork「个人菜单 → Agent 插件与 MCP 接入」中显示的 System MCP URL。以下是使用 OAuth 的最小配置，请替换示例域名。
+
+```json
+{
+  "mcpServers": {
+    "datawork-system": {
+      "type": "http",
+      "url": "https://datawork.example.com/v1/mcp"
+    }
+  }
+}
+```
+
+如通过 macOS 配置文件 `~/.workbuddy-ai/mcp.json` 接入，只合并 `mcpServers` 下的条目，保留其他连接。已有同名条目时先核对 URL，不同服务器使用不同名称。OAuth 无需手填 `Authorization`。自定义的 `_datawork_token_env` 字段不会注入令牌。切勿把明文凭据写进 JSON。
+
+#### 第三步　信任、启用并授权
+
+1. 在「自定义连接器」找到刚才添加的名称，核对服务器地址，按提示点击 **信任**。
+2. **打开该连接器的启用开关**。如果已信任但开关关闭，当前会话仍可能看不到工具。
+3. 点击 **连接 / 授权**，在浏览器登录 DataWork，选择企业并同意 OAuth 授权。若打开开关时已进入授权页，直接完成该流程。
+4. 回到 WorkBuddy 确认连接器已启用、已连接。当前对话未刷新工具时，保留原会话并新开对话验证。无需强制退出客户端，也不要手改信任记录。
+
+#### 第四步　验证读权限并定位故障
+
+可直接向 WorkBuddy 发送以下请求。
+
+> 请在选定的 DataWork 连接器调用 health_check，报告服务模式、各项写入能力及当前写权限。然后调用 list_knowledge_bases，限制返回 1 条。只做读取验证。
+
+| 现象 | 下一步 |
+| --- | --- |
+| 没有连接器条目 | 检查当前用户配置、JSON 格式和名称，确认已加载。仅安装 Skills 不会创建连接器。 |
+| 能看到条目，调用不到工具 | 核对信任状态、启用开关和当前对话的工具列表。 |
+| 连接后仍返回 401 | 先确认目标地址，在该连接器完成 OAuth 或重新授权。首次未认证请求的 401 可用于启动 OAuth。 |
+| 能调用健康检查，知识库为空或返回 403 | 空列表表示查询成功但无匹配结果。403 需检查当前企业、组织、库范围和操作权限。 |
+| 能读但无法建库或上传 | 先查下方写入开关。重装 Skills、反复登录无法改变服务端配置。 |
+
+### 2.4 Claude Code / Cursor / Qoder / 通用 Streamable HTTP 客户端
 
 #### Claude Code CLI（一行注册）
 ```sh
@@ -193,7 +241,7 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
   --header "Authorization: Bearer $DATAWORK_SYSTEM_TOKEN"
 ```
 
-#### 通用 MCP 客户端 JSON 配置模板（Cursor / WorkBuddy / Qoder 等）
+#### 通用 MCP 客户端 JSON 配置模板（Cursor / Qoder 等）
 在客户端的 MCP 配置界面或配置文件（如 `~/.cursor/mcp.json`）中，选择 **Streamable HTTP** 类型并填入（请使用客户端支持的环境变量或密钥存储替换 `<dw_sys_...>`）：
 
 ```json
@@ -254,7 +302,7 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
        --verify
      ```
 3. **同一对话中挂载多台服务器时的使用建议**：
-   - 提问时明确指明要查询的目标服务器名称（如“请查 `datawork-tenant-b` 的知识库”），AI Agent 会先调用该服务器的 `health_check` 确认其运行模式（`full` 完整读写 vs `readonly` 只读）与授权知识库列表，且不会把 A 服务器的 `knowledge_base_id` / `document_id` 混用于 B 服务器。
+   - 提问时明确指明要查询的目标服务器名称（如“请查 `datawork-tenant-b` 的知识库”），AI Agent 会先调用该服务器的 `health_check` 确认其运行模式（`full` 表示建库或入库至少一项开启，`readonly` 表示两项均关闭）与授权知识库列表，且不会把 A 服务器的 `knowledge_base_id` / `document_id` 混用于 B 服务器。
 
 ---
 
@@ -292,7 +340,7 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
    - 如用户给出了明确业务名称，可通过 `--name datawork-<alias>` 覆盖默认派生名；Codex 客户端亦可执行 `./configure-codex-system-mcp.sh --auto-name` 自动完成端点识别与隔离命名，绝不覆盖已有配置。
 4. **登录后验证连接和读取权限**：
    - 在选定的服务器上调用 `health_check`。System MCP 有读取权限时，继续调用 `list_knowledge_bases(status="active", limit=1)`，区分空列表和权限错误。检查以下字段。
-     - `mode`：`'full'`（开启服务端建库/入库写能力）或 `'readonly'`（只读模式）；
+     - `mode`：`'full'`（建库、入库至少一项开启）或 `'readonly'`（只读模式）；
      - `capabilities`：`{ read: true, provision, ingestion, batch_ingest, data_source_sync }`；
      - `instance_version`：服务端运行版本号；
      - `scope`：当前用户授权企业、权限数量与可见知识库数量。
@@ -322,6 +370,23 @@ curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
 ```
 
 ---
+
+### 5.3 建库与文件上传排查
+
+用已授权的 System MCP 调用 `health_check`。工具列表只说明服务支持哪些操作。即使 `mode=full`，也可能只开启建库或只开启入库。请按操作逐项核对。
+
+| 操作 | 服务端必需开关（值为 `true`） | 当前用户权限 |
+| --- | --- | --- |
+| 创建知识库 | `RAG_PROVISION_ENABLED` | `knowledge_base.create`，目标组织可管理 |
+| 暂存本地文件，取得 `upload_ref` | `RAG_TRUSTED_API_ENABLED`、`RAG_INGESTION_ENABLED` | `document.write`，目标库可写 |
+| MCP 单文件入库（如 PDF、DOCX） | `RAG_INGESTION_ENABLED` | `document.write` |
+| MCP 批量入库，或单个 XLSX、HTML、HTM、JSON、JSONL | 入库开关加 `RAG_FILE_INGEST_EXPANSION_ENABLED`、`RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` | `document.write` |
+| 发布已就绪版本 | `RAG_INGESTION_ENABLED` | `document.publish` |
+
+- 新版服务会返回 `write_diagnostics.disabled_flags`（未开启的配置名）和 `scope.write_permissions`（当前账号拥有的建库、写文档、发布权限）。只看当前操作所需的项。旧版缺少这两个字段时，按 `capabilities.provision / ingestion / batch_ingest` 和管理员配置核对，不能从 `permissions_count` 推断具体权限。
+- 上传本地文件需要客户端能安全地发送带授权的 multipart 请求。先向同一实例的 `POST /v1/knowledge-bases/{id}/uploads` 提交文件，再在 15 分钟内以同一身份向同一库调用 `upload_document` 或 `upload_documents_batch`。普通 MCP 工具调用无法直接读取本机路径。若 WorkBuddy 只能调用 MCP 工具，请用 DataWork 网页上传，或由支持安全暂存的客户端完成流程。不要从客户端取出 OAuth 凭据或在对话中粘贴令牌。
+- 创建或上传已受理但任务一直排队时，检查 `rag-api` 配置组和对应的 `provision-worker`、`ingestion-worker`，以及 Worker 授权模式。网页端上传使用独立入口。请在部署配置源修改开关，重新部署并复查实际能力。
+- 管理员可先用 `health_check` 和 `list_knowledge_bases` 做无写入验收。仅在明确获准的测试库执行实际上传，通过 `get_job` 检查处理状态。版本进入 `ready` 后按用户要求发布。详见 [MCP 工具与权限](./docs/mcp-tools.md)。
 
 ## 6. 常见问题与错误码排查
 

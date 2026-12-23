@@ -1,6 +1,6 @@
 ---
 name: datawork-auth-setup
-description: Confirm the DataWork server with the user before MCP setup, OAuth login, reauthorization or switching servers. Configure and verify OAuth 2.1, personal or bot token connections and troubleshoot authentication failures.
+description: Confirm the DataWork server with the user before MCP setup, OAuth login, reauthorization or switching servers. Guide WorkBuddy users through separate Skills installation, connector trust and enablement. Configure and verify OAuth 2.1, personal or bot token connections and troubleshoot authentication failures.
 ---
 
 # DataWork MCP authentication and setup
@@ -39,6 +39,7 @@ Select the lowest-friction auth path supported by the user's client:
      ```
    - Require HTTP 200 and a resource URL matching the confirmed MCP endpoint. Stop and report failed discovery or a mismatch. Do not silently switch servers or credentials.
    - If HTTP `200` and the user's client supports MCP OAuth 2.1 (e.g., Claude Code, Cursor, Codex, VS Code), configure the Streamable HTTP URL `<DATAWORK_ORIGIN>/v1/mcp` **without** any manual `Authorization` header.
+   - In WorkBuddy, complete the WorkBuddy steps below before expecting an OAuth prompt.
    - In Codex, for a new, unused name run `codex mcp add <server-name> --url "<DATAWORK_ORIGIN>/v1/mcp"`. This can start OAuth immediately. For an existing unauthenticated OAuth registration, verify its URL matches exactly and run `codex mcp login <server-name>`. Never run both if add already completed login.
    - On first connect, the server returns `401` + `WWW-Authenticate`, and the client automatically registers via `/v1/oauth/register` and opens `<DATAWORK_ORIGIN>/oauth/authorize` in the browser to issue live user-scoped `dw_oat_...` + rotating `dw_ort_...` tokens.
    - After successful OAuth, go directly to Step 5. The token setup scripts in Step 3 do not start interactive OAuth.
@@ -47,6 +48,23 @@ Select the lowest-friction auth path supported by the user's client:
 3. **Admin-Issued / Agent Bot Token**:
    - Admin user token (`dw_sys_...`): issued at `<DATAWORK_ORIGIN>/admin/plugins` -> routes to `POST <DATAWORK_ORIGIN>/v1/mcp`.
    - Dedicated Bot credential (`dw_mcp_...`): issued at `<DATAWORK_ORIGIN>/admin/connectors` -> routes to `POST <DATAWORK_ORIGIN>/v1/mcp/agent`.
+
+### WorkBuddy — separate Skills and connector setup
+
+1. WorkBuddy currently loads the four `datawork-*` Skill folders independently of MCP. Preserve their names and `SKILL.md` files (macOS user directory `~/.workbuddy-ai/skills/`). Never assume installing the plugin bundle registers a server.
+2. After Step 1 and OAuth discovery, merge only the chosen server entry into the custom connector configuration (macOS `~/.workbuddy-ai/mcp.json`). Keep other entries intact. Example for OAuth:
+
+   ```json
+   {"mcpServers":{"datawork-system":{"type":"http","url":"https://datawork.example.com/v1/mcp"}}}
+   ```
+
+   Use the confirmed URL. Omit headers and tokens. `_datawork_token_env` does not inject a credential.
+3. Explicitly prompt the user in their language. For example:
+
+   > 请在「连接器管理 → 右上角自定义连接器」核对刚添加的服务器，点击「信任」，打开启用开关，再点击「连接 / 授权」，在浏览器完成 DataWork 登录。已完成的步骤可以跳过。
+
+4. Wait for user-controlled trust, enablement and OAuth. Never edit approval records, extract tokens, force quit or silently restart WorkBuddy. If missing, check whether the named connector loaded. If connected but tools are missing, refresh tools or use a new conversation without closing the original.
+5. Verify with Step 5 in WorkBuddy itself. Report which stage is pending if verification is unavailable. Configuration, client restart or a successful test in another client cannot establish WorkBuddy access.
 
 **Hard Security Rules**:
 - Never write any real token into repository files, `mcp.json`, Skills, prompts, or Git history.
@@ -77,7 +95,7 @@ node ./configure-datawork-mcp.mjs --origin "$DATAWORK_ORIGIN" --auto-name --veri
   ```sh
   claude mcp add --transport http <server-name> "<DATAWORK_ORIGIN><endpoint-path>" --header "Authorization: Bearer $<TOKEN_ENV_VAR>"
   ```
-- **Generic Streamable HTTP JSON** (Cursor / WorkBuddy / Qoder):
+- **Generic Streamable HTTP JSON** (Cursor / Qoder with verified environment expansion):
   ```json
   {
     "mcpServers": {
@@ -105,6 +123,8 @@ When connecting more than one DataWork server on the same machine:
 
 After authentication, call `health_check` on the confirmed server and report:
 - `status`, `mode` (`full` vs `readonly`), `capabilities` (`read`, `provision`, `ingestion`, `batch_ingest`, `data_source_sync`), `instance_version`, and `scope` (`knowledge_base_count`, `permissions_count`).
+
+If present, report `write_diagnostics.disabled_flags` separately from `scope.write_permissions`. A permission count cannot establish a specific grant. A read-only deployment cannot be fixed by reinstalling Skills or refreshing OAuth.
 
 For System MCP with read access, call `list_knowledge_bases(status="active", limit=1)` on that same server to verify reading. Distinguish a successful empty list from a permission failure. Do not write data during verification.
 

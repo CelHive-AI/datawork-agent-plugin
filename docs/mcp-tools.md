@@ -12,19 +12,22 @@ JSON-RPC batches are not supported, and request bodies are capped at 64 KiB. Bus
 
 ## 1. System MCP (`POST /v1/mcp` — 22 Tools)
 
-Authenticate with a management-issued user token (`Authorization: Bearer dw_sys_...`). DataWork re-evaluates user status, enterprise membership, organization role, knowledge-base scope, and `download_policy` on every call.
+Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the user or an administrator. DataWork re-evaluates user status, enterprise membership, organization role, knowledge-base scope, and `download_policy` on every call.
 
 ### 1.1 Health & Discovery (2 Tools)
 
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |
-| `health_check` | Read-only | Authenticated `dw_sys_` | `{}` | Verify service health (`ok` / `degraded` / `unavailable`), deployment `mode` (`full` / `readonly`), structured server `capabilities` (`read`, `provision`, `ingestion`, `batch_ingest`, `data_source_sync`), `instance_version`, instance info, authorized scope summary, and core dependency readiness. Call immediately after client setup to discover whether write tools are enabled before invoking mutations. |
+| `health_check` | Read-only | OAuth or system token | `{}` | Verify service health (`ok` / `degraded` / `unavailable`), deployment `mode` (`full` / `readonly`), structured server `capabilities` (`read`, `provision`, `ingestion`, `batch_ingest`, `data_source_sync`), `instance_version`, instance info, authorized scope summary, and core dependency readiness. Call immediately after client setup to discover whether write tools are enabled before invoking mutations. |
 | `list_knowledge_bases` | Read-only | `knowledge_base.read` (`document.read` if `include_document_fields=true`) | `organization_id?`, `type?` (`default`\|`faq`\|`custom`\|`data`), `status?` (`active`), `limit?` (1–100), `cursor?`, `include_document_fields?` | List authorized active knowledge bases with pagination (`next_cursor`) and optional filterable document profile fields. |
 
 `health_check` capability matrix fields (returned on authenticated `/v1/mcp` calls):
 - `mode`: `'full'` when server provisioning or ingestion write flags are enabled; `'readonly'` otherwise.
 - `capabilities`: `{ read: true, provision, ingestion, batch_ingest, data_source_sync }` — inspect these booleans before attempting write tools so read-only deployments do not needlessly hit `503 service_unavailable`.
 - `instance_version`: running DataWork application version string.
+- `write_diagnostics.disabled_flags` (optional) lists switch names whose effective value is not `true` for creation, staging, basic ingestion or structured/batch MCP ingestion. Only consider switches required by the requested operation.
+- `scope.write_permissions` (optional) lists current grants among `knowledge_base.create`, `document.write` and `document.publish`. An empty array means no such grant. Absence on older servers leaves grants unknown. Organization and library checks still apply.
+- Check `RAG_TRUSTED_API_ENABLED` and `RAG_INGESTION_ENABLED` for REST upload staging. MCP batch uploads and individual XLSX, HTML, HTM, JSON and JSONL files also need `RAG_FILE_INGEST_EXPANSION_ENABLED` and `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED`. A client needs a secure authorized multipart uploader to obtain an `upload_ref`. See [upload steps](./public-api.md).
 
 ### 1.2 Retrieval, Relations & Original Source (5 Tools)
 

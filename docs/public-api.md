@@ -75,6 +75,8 @@ curl -fSL -o original-document.pdf \
 
 ## Example: Two-Step Upload (`upload_ref` → MCP `upload_document`)
 
+Staging requires `RAG_TRUSTED_API_ENABLED=true`, `RAG_INGESTION_ENABLED=true` and live `document.write` in the target library. The upload-reference endpoint accepts user-scoped System MCP OAuth or system tokens. Use a client with secure multipart support. Do not export credentials from a desktop connector. Keep gateway protections in force. Direct REST structured ingestion has its own `RAG_PUBLIC_REST_FILE_INGEST_ENABLED` flag.
+
 1. Stage the file from your backend or automation runner via `POST /v1/knowledge-bases/{id}/uploads` to receive `upload_ref` (`ur_...`, valid 15 minutes).
 2. Pass `upload_ref` and an `idempotency_key` to MCP tool `upload_document` (or `upload_documents_batch`).
 3. Poll `get_job` until `status = "succeeded"` (`version_status = "ready"`).

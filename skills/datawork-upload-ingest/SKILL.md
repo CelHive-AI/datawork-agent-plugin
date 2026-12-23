@@ -17,7 +17,11 @@ Before calling any write tool, call `health_check` on the target `datawork-syste
 - Multi-file batch upload (`upload_documents_batch`) requires `capabilities.batch_ingest === true`.
 - External data-source sync (`trigger_data_source_sync`) requires `capabilities.data_source_sync === true`.
 
-If `mode === "readonly"` or the required capability is `false`, do **not** call write tools (they will return `503 service_unavailable`); immediately inform the user that this instance runs in read-only mode or has that write switch disabled.
+Check the requested action independently. Stop before staging bytes or invoking a disabled operation. Do not attempt writes to test permissions.
+
+- `write_diagnostics.disabled_flags` lists deployment flags that are off or unset. Creation needs `RAG_PROVISION_ENABLED`. Staging a local file needs both `RAG_TRUSTED_API_ENABLED` and `RAG_INGESTION_ENABLED`. Ingestion and publication need `RAG_INGESTION_ENABLED`. Batch and even single XLSX, HTML, HTM, JSON and JSONL files also require `RAG_FILE_INGEST_EXPANSION_ENABLED` and `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` (check `batch_ingest`).
+- If `scope.write_permissions` is present, require the corresponding grant before proceeding (`knowledge_base.create`, `document.write`, or `document.publish`). Check target organization and library scope separately. Older servers may omit both diagnostic fields. Use capability booleans and library metadata, never infer grants from `permissions_count` or `mode=full`.
+- Report disabled deployment flags to the operator and missing grants to the account administrator. For stalled jobs check the `rag-api` profile and provision/ingestion workers. Do not change deployment settings or reauthorize to resolve a disabled flag.
 
 ## Step 2 — Discover & Select Target Knowledge Base
 
@@ -42,6 +46,8 @@ If `mode === "readonly"` or the required capability is `false`, do **not** call 
 ## Step 4 — Stage & Upload Files (Strict Zero-Inline-Bytes Boundary)
 
 MCP write tools **never** accept file paths, remote URLs, or inline file bytes. Choose the matching path:
+
+For paths A and B, first confirm the client can securely stage multipart files for the same user, enterprise and library. WorkBuddy connector OAuth alone does not supply a shell token. Never extract client credentials or ask the user to paste them into chat. If staging is unavailable, explain the limitation and offer the web upload flow or a client with secure multipart support.
 
 ### Path A: Single File Upload (1 file)
 1. Stage the local file via REST `multipart/form-data` using the user's Bearer token (`dw_sys_...` or OAuth `dw_oat_...`):

@@ -4,6 +4,9 @@ Versions of `datawork-agent` are synchronized directly with the DataWork (`basel
 
 ## Unreleased
 
+- Document separate WorkBuddy Skills and OAuth connector setup, including trust, the enable switch and verification in the current client.
+- Explain deployment flags, user grants, secure file staging and worker checks for knowledge-base creation and uploads.
+
 - Require explicit server selection before setup, server changes and OAuth login or reauthorization across all four Skills. Reuse valid sessions for ordinary requests.
 
 - Expanded bundled Agent Skills from 1 to **4 specialized modular Skills**:
