@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "datawork-agent",
-  "version": "1.3.0-rc.4",
+  "version": "1.3.0-rc.5",
   "description": "Connect Agent Plugin hosts to the DataWork system MCP and separately to published Agent Bot MCP scenarios using reusable Skills."
 }

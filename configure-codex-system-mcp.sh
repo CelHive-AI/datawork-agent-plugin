@@ -54,13 +54,23 @@ fi
 
 derive_host_slug() {
   local raw_origin="$1"
+  local scheme="${raw_origin%%://*}"
   local host_port="${raw_origin#*://}"
   local host="${host_port%%:*}"
+  local port=""
+  if [[ "$host_port" == *:* ]]; then
+    port="${host_port##*:}"
+  fi
   local label
   if [[ "$host" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
     label="${host//./-}"
   else
     label="${host%%.*}"
+  fi
+  if [[ -n "$port" ]]; then
+    if ! { [[ "$scheme" == "http" && "$port" == "80" ]] || [[ "$scheme" == "https" && "$port" == "443" ]]; }; then
+      label="${label}-${port}"
+    fi
   fi
   local slug
   slug="$(printf '%s' "$label" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//')"

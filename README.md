@@ -210,9 +210,46 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
 
 ---
 
-## 3. AI Agent 自动识别与多实例配置协议（通用试用机 / 私有化环境）
+## 3. 多服务器 / 独立租户实例接入指南（不同服务器如何处理）
 
-如果用户直接把本仓库地址与任意一台 DataWork 实例的 **`DATAWORK_ORIGIN` + Token** 交给 AI Agent（Codex / Antigravity / Claude Code / Cursor 等）自动完成接入，Agent 应遵循以下确定性流程，无需针对具体客户或演示环境硬编码：
+当你需要连接**独立租户实例、私有化服务器、或同一台主机上不同端口的多个隔离环境**时，请严格按「**一服务器一隔离配置、一服务器一独立凭证**」原则处理，切勿混用不同服务器的 Token 或覆写同名 MCP Server：
+
+| 服务器形态 | 实例地址示例（`DATAWORK_ORIGIN`） | `--auto-name` 自动派生名称 | 推荐环境变量 | 说明 |
+| --- | --- | --- | --- | --- |
+| 标准独立域名 | `https://tenant-a.example.com` | `datawork-tenant-a` | `DATAWORK_TENANT_A_TOKEN` | 默认 80/443 端口不带端口后缀 |
+| **同主机不同端口的独立租户/试用服务器** | `http://host.example.com:44100`、`http://host.example.com:44101` | `datawork-host-44100`、`datawork-host-44101` | `DATAWORK_HOST_44100_TOKEN`、`DATAWORK_HOST_44101_TOKEN` | 自动拼接非默认端口，**同一主机多端口零冲突**；也可用 `--name datawork-<业务简称>` 指定更易记的别名 |
+| 私有化 IP + 端口 | `http://192.168.1.50:44100` | `datawork-192-168-1-50-44100` | `DATAWORK_192_168_1_50_44100_TOKEN` | 建议配合 `--name datawork-corp` 使用业务语义名称 |
+
+### 3.1 不同服务器的认证与凭证隔离规则
+1. **使用 MCP OAuth 2.1 一键登录（最简单，推荐）**：
+   - 每个服务器都有自己独立的 `/.well-known/oauth-protected-resource` 与 `/v1/mcp` 端点（例如 `http://host.example.com:44100/v1/mcp` 与 `https://tenant-b.example.com/v1/mcp`）。
+   - 在客户端中分别添加不同名称的 MCP Server（如 `datawork-tenant-a`、`datawork-tenant-b`）并填入各自完整的 `<origin>/v1/mcp` 地址；首次连接时客户端会自动打开对应服务器的登录页并独立保存各自的 OAuth Token，互不串台。
+2. **使用个人自助 Token / 管理员 Token（`dw_sys_...`）**：
+   - **Token 严格绑定签发服务器**：访问哪台服务器，就必须登录**那台服务器本身**的 `/settings/plugins`（或由该服务器管理员在 `/admin/plugins`）签发 `dw_sys_...` Token。将 A 服务器的 Token 发给 B 服务器会直接返回 HTTP `401 unauthorized`。
+   - **同时注册多台服务器示例（跨平台统一脚本）**：
+     ```sh
+     # 服务器 A（例如独立子域名）
+     export DATAWORK_TENANT_A_TOKEN="dw_sys_..."
+     node ./configure-datawork-mcp.mjs \
+       --origin "https://tenant-a.example.com" \
+       --auto-name --verify
+
+     # 服务器 B（例如同主机非默认端口，显式起一个业务别名）
+     export DATAWORK_HOST_44100_TOKEN="dw_sys_..."
+     node ./configure-datawork-mcp.mjs \
+       --origin "http://host.example.com:44100" \
+       --name "datawork-tenant-b" \
+       --token-env "DATAWORK_HOST_44100_TOKEN" \
+       --verify
+     ```
+3. **同一对话中挂载多台服务器时的使用建议**：
+   - 提问时明确指明要查询的目标服务器名称（如“请查 `datawork-tenant-b` 的知识库”），AI Agent 会先调用该服务器的 `health_check` 确认其运行模式（`full` 完整读写 vs `readonly` 只读）与授权知识库列表，且不会把 A 服务器的 `knowledge_base_id` / `document_id` 混用于 B 服务器。
+
+---
+
+## 4. AI Agent 自动识别与多实例配置协议（通用试用机 / 私有化环境）
+
+如果用户直接把本仓库地址与任意一台 DataWork 实例的 **`DATAWORK_ORIGIN` + Token**（或仅提供 **`DATAWORK_ORIGIN`** 走 OAuth 2.1）交给 AI Agent（Codex / Antigravity / Claude Code / Cursor 等）自动完成接入，Agent 应遵循以下确定性流程，无需针对具体客户或演示环境硬编码：
 
 1. **前置探活（区分 System MCP 与 Agent Bot MCP）**：
    - 先请求 `GET <DATAWORK_ORIGIN>/v1/health/ready`：
@@ -223,13 +260,13 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
    - `dw_sys_...` / `dw_oat_...` → System MCP：`POST <DATAWORK_ORIGIN>/v1/mcp`（22 个工具）
    - `dw_mcp_...` → Agent Bot MCP：`POST <DATAWORK_ORIGIN>/v1/mcp/agent`（4 个工具）
    - **安全存储说明**：Codex 使用 `--bearer-token-env-var` 仅写入环境变量名，不落盘明文；`agy mcp add` 与 `claude mcp add` 在注册时会由当前 Shell 将 `--header "Authorization: Bearer $TOKEN"` 写入客户端本机配置，请确保只在本机受信任目录使用，切勿外泄客户端配置文件或终端历史。
-3. **多实例防冲突自动命名（或直接调用统一脚本）**：
-   - 推荐直接运行跨平台脚本 `node ./configure-datawork-mcp.mjs --auto-name --verify --json`（支持 `codex` / `agy` / `claude` / `json` 与 Windows/macOS/Linux）；
+3. **多实例防冲突自动命名（支持不同域名与同主机不同端口）**：
+   - 推荐直接运行跨平台脚本 `node ./configure-datawork-mcp.mjs --origin "$DATAWORK_ORIGIN" --auto-name --verify --json`（支持 `codex` / `agy` / `claude` / `json` 与 Windows/macOS/Linux）；
    - 单实例可使用默认名称 `datawork-system`（或 `datawork-agent-bot`）；
-   - 当本机已存在同名配置，或需要同时接入多台独立试用机/私有化实例时，取 `DATAWORK_ORIGIN` 主机名首段（小写字母/数字/连字符）作为 `<slug>`：
+   - 当本机已存在同名配置，或需要同时接入多台独立试用机/私有化实例时，取 `DATAWORK_ORIGIN` 主机名首段（小写字母/数字/连字符；若含非默认端口则自动追加 `-<port>`）作为 `<slug>`：
      - System MCP：`datawork-<slug>` + 环境变量 `DATAWORK_<SLUG>_TOKEN`
      - Agent Bot MCP：`datawork-<slug>-bot` + 环境变量 `DATAWORK_<SLUG>_BOT_TOKEN`
-   - Codex 客户端亦可执行 `./configure-codex-system-mcp.sh --auto-name` 自动完成端点识别与隔离命名，绝不覆盖已有配置。
+   - 如用户给出了明确业务名称，可通过 `--name datawork-<alias>` 覆盖默认派生名；Codex 客户端亦可执行 `./configure-codex-system-mcp.sh --auto-name` 自动完成端点识别与隔离命名，绝不覆盖已有配置。
 4. **配置后自动自检与 `health_check` 能力矩阵感知**：
    - 注册完成后立即调用 `health_check` 与 `list_knowledge_bases`，直接读取返回的：
      - `mode`：`'full'`（开启服务端建库/入库写能力）或 `'readonly'`（只读模式）；
@@ -240,9 +277,9 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
 
 ---
 
-## 4. 一分钟验证（Quick Verify）
+## 5. 一分钟验证（Quick Verify）
 
-### 4.1 在 Agent 对话中直接首测
+### 5.1 在 Agent 对话中直接首测
 配置完成后，重启或新开会话，向 Agent 发送：
 
 > **“请先调用 `health_check` 检查当前 DataWork 实例的连接状态与读写能力（`mode` / `capabilities`），再列出我有权限访问的知识库，并帮我检索一下最新核心文档。”**
@@ -252,7 +289,7 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
 2. Agent 调用 `list_knowledge_bases` 列出当前账号可见的知识库；
 3. Agent 调用 `retrieve` 返回带准确来源文件与页码/切片引用的回答（支持按页追问如“第 23 页”；需要查看原件时会调用 `get_document_source`）。
 
-### 4.2 命令行 `curl` 连通性自检
+### 5.2 命令行 `curl` 连通性自检
 ```sh
 curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
   -H "Authorization: Bearer $DATAWORK_SYSTEM_TOKEN" \
@@ -263,7 +300,7 @@ curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
 
 ---
 
-## 5. 常见问题与错误码排查
+## 6. 常见问题与错误码排查
 
 | HTTP / 工具错误码 | 常见原因 | 解决方案 |
 | --- | --- | --- |
@@ -277,7 +314,7 @@ curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
 
 ---
 
-## 6. 安全边界与更多文档
+## 7. 安全边界与更多文档
 
 - **凭证严格隔离**：切勿混用用户级 `dw_sys_...` Token 与 Bot 级 `dw_mcp_...` 凭证。
 - **Agent Plugins 1.0.0 规范边界**：Agent Plugins 1.0.0 将 `mcp.json` 中的 headers 视为静态数据且禁止环境变量展开，因此本包刻意保持 `mcp.json` 中 `mcpServers: {}` 为空，由宿主客户端安全管理鉴权信息。

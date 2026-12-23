@@ -2,11 +2,13 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
-## Unreleased (next release)
+## 1.3.0-rc.5
 
-- Added structured capability discovery to System MCP `health_check` (`mode`: `full` | `readonly`, `capabilities`: `read` / `provision` / `ingestion` / `batch_ingest` / `data_source_sync`, and `instance_version`) and updated `docs/mcp-tools.md` & `SKILL.md` so agents plan read vs write flows upfront (`#356`).
-- Added generic AI agent auto-configuration protocol in `README.md` and `--auto-name` host slugging + `dw_sys_`/`dw_mcp_` endpoint prefix auto-routing in `configure-codex-system-mcp.sh`.
-- Documented the Admin `/admin/plugins` one-time Token onboarding card (`Codex` / `AGY` / `Claude` / generic JSON env-var snippets), `GET /v1/health/version`, and multi-sheet `.xlsx` ingestion parity (`#339`, `#356`).
+- Synchronized plugin package version with DataWork `1.3.0-rc.5`.
+- Added **MCP OAuth 2.1 + PKCE** one-click browser authentication (`dw_oat_...`) and user self-service personal token guidance (`/settings/plugins`) so users can connect without IT/admin manual issuance (`#371`).
+- Added cross-platform zero-dependency installer `configure-datawork-mcp.mjs` supporting Codex, AGY, Claude Code, and generic JSON across macOS, Linux, and Windows (`#370`).
+- Added port-aware `--auto-name` isolation (`host:port` -> `datawork-<host>-<port>`) and a dedicated multi-server / multi-tenant setup guide in `README.md` & `SKILL.md`.
+- Added structured capability discovery to System MCP `health_check` (`mode`: `full` | `readonly`, `capabilities`, `instance_version`) and `mcp_enabled` readiness preflight (`#356`, `#370`).
 
 ## 1.3.0-rc.4
 

@@ -38,7 +38,11 @@ export function deriveHostSlug(rawOrigin) {
   const host = parsed.hostname
   const isIpv4 = /^[0-9]+(\.[0-9]+){3}$/.test(host)
   const label = isIpv4 ? host.replace(/\./g, '-') : (host.split('.')[0] ?? '')
-  const slug = label
+  const isNonDefaultPort =
+    Boolean(parsed.port) &&
+    !((parsed.protocol === 'http:' && parsed.port === '80') || (parsed.protocol === 'https:' && parsed.port === '443'))
+  const rawSlug = isNonDefaultPort ? `${label}-${parsed.port}` : label
+  const slug = rawSlug
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '')
