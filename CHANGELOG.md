@@ -2,14 +2,13 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
-## Unreleased
+## 1.3.0-rc.6
 
-- Document separate WorkBuddy Skills and OAuth connector setup, including trust, the enable switch and verification in the current client.
-- Explain deployment flags, user grants, secure file staging and worker checks for knowledge-base creation and uploads.
-
-- Require explicit server selection before setup, server changes and OAuth login or reauthorization across all four Skills. Reuse valid sessions for ordinary requests.
-
-- Expanded bundled Agent Skills from 1 to **4 specialized modular Skills**:
+- Synchronized plugin package version with DataWork `1.3.0-rc.6`.
+- Document separate WorkBuddy Skills and OAuth connector setup, including trust, the enable switch and verification in the current client (`#377`).
+- Explain deployment flags, user grants, secure file staging and worker checks for knowledge-base creation and uploads (`#377`).
+- Require explicit server selection before setup, server changes and OAuth login or reauthorization across all four Skills. Reuse valid sessions for ordinary requests (`#376`).
+- Expanded bundled Agent Skills from 1 to **4 specialized modular Skills** (`#375`):
   - `datawork-auth-setup`: deterministic zero-friction auth & multi-server setup workflow (OAuth 2.1, self-service personal tokens, exact client commands without flag trial-and-error, multi-port isolation).
   - `datawork-upload-ingest`: end-to-end KB discovery/selection, empty-KB provisioning (`create_knowledge_base`), single/batch `upload_ref` staging & external data-source sync, job polling/retry/cancel, and mandatory explicit publication (`ready` -> `published`).
   - `datawork-knowledge`: grounded Q&A, multi-step low-hit refinement loop, cross-file evidence comparison, exact citation preservation, and policy-enforced source downloads (<=10 MiB inline + REST fallback).
