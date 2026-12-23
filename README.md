@@ -1,6 +1,15 @@
 # DataWork Agent Plugin
 
-**CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），提供 `datawork-knowledge` Skill 与标准化接入指引，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
+**CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），内置 **4 项场景化专业 Skill** 与标准化接入工具，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
+
+## 内置 Skills 总览（共 4 项）
+
+| Skill 名称 | 触发场景与核心职责 |
+| --- | --- |
+| `datawork-auth-setup` | **免人工登录认证与多服务器配置**：前置探活 `/v1/health/ready`、OAuth 2.1 一键登录 / `/settings/plugins` 个人自助 Token / 管理员 Token 选路、跨平台统一脚本与各客户端精确命令（避免反复试探错误参数）、同主机多端口隔离与错误码速查 |
+| `datawork-upload-ingest` | **建库、上传、状态追踪与发布闭环**：前置检查 `capabilities`、发现并选择文档库、空库时 `create_knowledge_base` + 轮询 `get_job`、单文件 `upload_ref` / 批量 `upload_documents_batch` / 外部数据源同步、失败重试/取消及 `ready` → `publish_document_version` 显式发布 |
+| `datawork-knowledge` | **查知识、检索改写优化与精确证据/原件获取**：文档库混合检索与显式页码定向、空命中/低相关度时的拆解改写→文件锁定→关系追踪→版本核验优化循环、严格引用保留、`get_document_source`（≤10 MiB）与 REST 大文件回退及防提示词注入 |
+| `datawork-file-search` | **查文件、筛选标签/画像字段与文件关系**：先用 `list_knowledge_bases(include_document_fields=true)` 发现真实字段 Schema、严格按 `tags`（`contains_any`）/`date`（`eq`/`gte`/`lt`）/`text`/`number` 构造 `field_filters`、防误传内置字段到 `include_fields`、零查询分页排序及 `get_file_relations` 关联文件追溯 |
 
 ---
 
@@ -76,13 +85,13 @@ node ./configure-datawork-mcp.mjs --auto-name --dry-run --json
   ```
   在 Codex 客户端中将 `~/codex-marketplaces/datawork` 注册为本地插件市场后，安装并启用 `datawork-agent@datawork` 即可加载 `datawork-knowledge` Skill。
 
-- **方式 2：直接复制 Skill 目录（无需配置 Marketplace，即插即用）**
+- **方式 2：直接复制全部 Skill 目录（无需配置 Marketplace，即插即用）**
   ```sh
   git clone https://github.com/CelHive-AI/datawork-agent-plugin.git /tmp/datawork-agent-plugin
   mkdir -p ~/.codex/skills
-  cp -R /tmp/datawork-agent-plugin/skills/datawork-knowledge ~/.codex/skills/datawork-knowledge
+  cp -R /tmp/datawork-agent-plugin/skills/* ~/.codex/skills/
   ```
-  > 如需按项目生效，也可将 `skills/datawork-knowledge` 复制到目标项目的 `.agents/skills/datawork-knowledge`。
+  > 如需按项目生效，也可将 `skills/*` 复制到目标项目的 `.agents/skills/`。
 
 #### ② 注册 MCP 服务
 

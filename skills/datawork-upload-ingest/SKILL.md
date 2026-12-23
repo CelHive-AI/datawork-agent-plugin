@@ -1,0 +1,93 @@
+---
+name: datawork-upload-ingest
+description: Discover or create DataWork knowledge bases, upload single or batch documents, trigger external data-source syncs, poll ingestion jobs, handle failures, and explicitly publish ready versions so files become searchable. Use whenever the user asks to upload files, create a knowledge base, check ingestion status, retry/cancel jobs, or publish/reprocess/rollback document versions.
+---
+
+# DataWork Knowledge Base Provisioning, Upload & Publication Workflow
+
+Always follow this ordered workflow so uploads never stall at `ready` or fail blindly on read-only servers.
+
+## Step 1 — Preflight Server Write Capabilities
+
+Before calling any write tool, call `health_check` on the target `datawork-system` MCP server and inspect `mode` and `capabilities`:
+- Creating a knowledge base requires `capabilities.provision === true`.
+- Single-file upload, retry, cancel, reprocess, publish, and rollback require `capabilities.ingestion === true`.
+- Multi-file batch upload (`upload_documents_batch`) requires `capabilities.batch_ingest === true`.
+- External data-source sync (`trigger_data_source_sync`) requires `capabilities.data_source_sync === true`.
+
+If `mode === "readonly"` or the required capability is `false`, do **not** call write tools (they will return `503 service_unavailable`); immediately inform the user that this instance runs in read-only mode or has that write switch disabled.
+
+## Step 2 — Discover & Select Target Knowledge Base
+
+1. Call `list_knowledge_bases(status="active")` (follow `next_cursor` if paginated).
+2. Filter to ordinary document libraries ONLY: `type` = `default` or `custom`. **Exclude** `faq` and `data` libraries for document uploads.
+3. Match the user's requested library by `name`, `description`, and `organization_id`:
+   - If one unambiguous document KB matches, use its `knowledge_base_id`.
+   - If multiple plausible document KBs exist, list their names, descriptions, and `organization_id`s and confirm with the user before uploading.
+   - If the list has **no suitable document KB** (empty or user asks for a new library), proceed to Step 3.
+
+## Step 3 — Create a Knowledge Base When Empty or Requested
+
+1. Verify `health_check.capabilities.provision === true`.
+2. Determine `organization_id`:
+   - Reuse the user's authorized `organization_id` seen in `list_knowledge_bases`, or ask the user which organization should own the new library (never guess an arbitrary organization ID).
+3. Call `create_knowledge_base`:
+   - Arguments: `{ organization_id, name, description? }`
+   - Same `(organization_id, trimmed name, description)` replays the original job; mismatched description returns a conflict.
+4. Poll `get_job(job_id)` until `status === "succeeded"` (or terminal failure).
+5. Re-call `list_knowledge_bases` to confirm the newly provisioned `knowledge_base_id` is visible in live scope before uploading.
+
+## Step 4 — Stage & Upload Files (Strict Zero-Inline-Bytes Boundary)
+
+MCP write tools **never** accept file paths, remote URLs, or inline file bytes. Choose the matching path:
+
+### Path A: Single File Upload (1 file)
+1. Stage the local file via REST `multipart/form-data` using the user's Bearer token (`dw_sys_...` or OAuth `dw_oat_...`):
+   ```sh
+   curl -sS -X POST "<DATAWORK_ORIGIN>/v1/knowledge-bases/<KB_ID>/uploads" \
+     -H "Authorization: Bearer $TOKEN" \
+     -F "file=@/path/to/file.pdf"
+   ```
+   - Capture the returned `upload_ref` (`ur_...`, valid for **15 minutes**).
+   - Optional: call `GET <DATAWORK_ORIGIN>/v1/knowledge-bases/<KB_ID>/pipelines` only if the user needs a specific `pipeline_id` or `document_type`.
+2. Call MCP `upload_document`:
+   - Arguments: `{ knowledge_base_id, upload_ref, idempotency_key, pipeline_id?, document_type? }`
+   - Generate a deterministic `idempotency_key` per logical upload and reuse the exact same key on retries before `upload_ref` expires.
+   - Save returned `job_id`, `document_id`, and `version_id`.
+
+### Path B: Multi-File Batch Upload (2–10 files, total <= 500 MB)
+1. Verify `capabilities.batch_ingest === true`.
+2. Stage each file via `POST /v1/knowledge-bases/<KB_ID>/uploads` to obtain distinct `upload_ref` values.
+3. Call MCP `upload_documents_batch`:
+   - Arguments: `{ knowledge_base_id, items: [{ upload_ref, idempotency_key, pipeline_id?, document_type? }, ...] }` (1–10 items; never repeat an `upload_ref`).
+   - Save returned `batch_id` and per-item `job_id`s.
+
+### Path C: Large Corpus / Connected External Drive (100+ files or DingTalk / Feishu / S3)
+1. Call `list_data_source_connections(knowledge_base_id?)` to discover active authorized connections (never ask for raw S3/wiki secrets in chat).
+2. Call `trigger_data_source_sync(connection_id, knowledge_base_id, mode="incremental"|"full"|"reconcile", idempotency_key)`.
+3. Track progress via `get_data_source_sync_job(job_id)` (`discovered`, `synced`, `failed`).
+
+## Step 5 — Monitor Processing Status & Recover from Failures
+
+- Single file: poll `get_job(job_id)` periodically (avoid tight spin loops; report `status`, `stage`, `progress`, `retryable`).
+- Batch: poll `get_ingestion_batch(knowledge_base_id, batch_id)` to track every file item's admission and job status.
+- Failure & control handling:
+  - If a job fails with `retryable === true`, call `retry_job(job_id)` (retries in place without creating a new version).
+  - If a queued job must be aborted while still at `received` stage, call `cancel_job(job_id)` (later stages return `job_state_conflict`).
+  - If a file was rejected before ingestion (e.g., corrupted file header / unsupported format / 413), explain the exact error code and message to the user.
+
+## Step 6 — Explicitly Publish (`ready` -> `published`)
+
+**Critical invariant**: When `get_job` succeeds, the document version stops at `version_status = "ready"` and is **NOT searchable** until explicitly published.
+
+1. Inspect `get_document(knowledge_base_id, document_id)` or `get_document_versions(knowledge_base_id, document_id)` to confirm the version is `ready` and check whether a `current_version_id` is already published.
+2. If replacing an existing published version, confirm with the user first (unless they explicitly asked to upload and publish directly).
+3. Call `publish_document_version`:
+   - Arguments: `{ knowledge_base_id, document_id, version_id, confirm: true, reason: "<concise audit reason>", expected_current_version_id? }`
+   - Pass `expected_current_version_id` (or `null` for first publish) to guard against concurrent publication conflicts (`409 publication_conflict`).
+4. Report the published `document_id`, `version_id`, and knowledge base name so the user can immediately query it.
+
+## Lifecycle Operations (Reprocess & Rollback)
+
+- **Reprocess existing source bytes** without overwriting history or current published version: call `reprocess_document(knowledge_base_id, document_id, version_id, confirm: true, reason, idempotency_key)`, poll `get_job`, then explicitly publish when `ready`.
+- **Restore a previously published archived version**: inspect `get_document_versions`, confirm target archived `version_id`, then call `rollback_document_version(knowledge_base_id, document_id, version_id, confirm: true, reason, expected_current_version_id?)`.

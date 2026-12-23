@@ -2,6 +2,14 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
+## Unreleased
+
+- Expanded bundled Agent Skills from 1 to **4 specialized modular Skills**:
+  - `datawork-auth-setup`: deterministic zero-friction auth & multi-server setup workflow (OAuth 2.1, self-service personal tokens, exact client commands without flag trial-and-error, multi-port isolation).
+  - `datawork-upload-ingest`: end-to-end KB discovery/selection, empty-KB provisioning (`create_knowledge_base`), single/batch `upload_ref` staging & external data-source sync, job polling/retry/cancel, and mandatory explicit publication (`ready` -> `published`).
+  - `datawork-knowledge`: grounded Q&A, multi-step low-hit refinement loop, cross-file evidence comparison, exact citation preservation, and policy-enforced source downloads (<=10 MiB inline + REST fallback).
+  - `datawork-file-search`: schema-first `list_knowledge_bases(include_document_fields=true)` discovery, exact typed `field_filters` (`tags` `contains_any`, `date` `gte`/`lt`/`eq`, `text`/`number` `eq`), `include_fields` guard, sorting/pagination, and `get_file_relations`.
+
 ## 1.3.0-rc.5
 
 - Synchronized plugin package version with DataWork `1.3.0-rc.5`.
