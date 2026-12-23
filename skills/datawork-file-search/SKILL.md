@@ -7,6 +7,8 @@ description: Find, browse, sort, paginate, and filter DataWork files by filename
 
 Follow this exact sequence so tag and metadata filters never fail with schema or field-key errors.
 
+Before setup, switching servers or starting OAuth (including a 401 retry), follow [datawork-auth-setup](../datawork-auth-setup/SKILL.md). Show the exact server origin and wait for the user's explicit selection before connecting. Resume here only after authentication succeeds. Reuse a valid session for ordinary requests on the same server.
+
 ## Step 1 — Discover Document Libraries & Custom Field Schemas First
 
 1. Always call `list_knowledge_bases(status="active", include_document_fields=true)` before constructing any `field_filters`, `include_fields`, or `profile_field` sort.

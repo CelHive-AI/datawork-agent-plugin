@@ -6,7 +6,7 @@
 
 | Skill 名称 | 触发场景与核心职责 |
 | --- | --- |
-| `datawork-auth-setup` | **免人工登录认证与多服务器配置**：前置探活 `/v1/health/ready`、OAuth 2.1 一键登录 / `/settings/plugins` 个人自助 Token / 管理员 Token 选路、跨平台统一脚本与各客户端精确命令（避免反复试探错误参数）、同主机多端口隔离与错误码速查 |
+| `datawork-auth-setup` | **服务器确认与登录认证**。先请用户确认地址，再检查服务并启动 OAuth 登录。支持个人及管理员 Token、多服务器配置和错误排查。 |
 | `datawork-upload-ingest` | **建库、上传、状态追踪与发布闭环**：前置检查 `capabilities`、发现并选择文档库、空库时 `create_knowledge_base` + 轮询 `get_job`、单文件 `upload_ref` / 批量 `upload_documents_batch` / 外部数据源同步、失败重试/取消及 `ready` → `publish_document_version` 显式发布 |
 | `datawork-knowledge` | **查知识、检索改写优化与精确证据/原件获取**：文档库混合检索与显式页码定向、空命中/低相关度时的拆解改写→文件锁定→关系追踪→版本核验优化循环、严格引用保留、`get_document_source`（≤10 MiB）与 REST 大文件回退及防提示词注入 |
 | `datawork-file-search` | **查文件、筛选标签/画像字段与文件关系**：先用 `list_knowledge_bases(include_document_fields=true)` 发现真实字段 Schema、严格按 `tags`（`contains_any`）/`date`（`eq`/`gte`/`lt`）/`text`/`number` 构造 `field_filters`、防误传内置字段到 `include_fields`、零查询分页排序及 `get_file_relations` 关联文件追溯 |
@@ -29,6 +29,8 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 ## 1. 准备工作：一键登录或获取凭证
 
 只需知道您的 DataWork 实例地址（`DATAWORK_ORIGIN`，如 `https://datawork.example.com`），即可按以下三种方式任选其一完成认证：
+
+通过 Agent 接入时，先[交互确认服务器](#先确认服务器)。确认由 Skill 在对话中执行。手动调用客户端命令或 Token 配置脚本时，请自行核对目标地址。
 
 ### 方式 0（推荐 · 免管理员/免复制 Token）：标准 MCP OAuth 2.1 + PKCE 一键登录
 当实例开启 `RAG_MCP_ENABLED=true` 时，DataWork 自动提供标准 RFC 9728 / RFC 8414 / RFC 7591 MCP OAuth 2.1 服务（`/.well-known/oauth-protected-resource`、`/.well-known/oauth-authorization-server`、`/v1/oauth/register`、`/oauth/authorize`、`/v1/oauth/token`、`/v1/oauth/revoke`）：
@@ -256,28 +258,40 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
 
 ---
 
-## 4. AI Agent 自动识别与多实例配置协议（通用试用机 / 私有化环境）
+## 4. AI Agent 交互确认与多实例配置
 
-如果用户直接把本仓库地址与任意一台 DataWork 实例的 **`DATAWORK_ORIGIN` + Token**（或仅提供 **`DATAWORK_ORIGIN`** 走 OAuth 2.1）交给 AI Agent（Codex / Antigravity / Claude Code / Cursor 等）自动完成接入，Agent 应遵循以下确定性流程，无需针对具体客户或演示环境硬编码：
+### 先确认服务器
+
+首次接入、切换服务器、OAuth 登录或重新授权（含收到 `401` 后重试）时，Agent 必须先按 [datawork-auth-setup](./skills/datawork-auth-setup/SKILL.md) 询问用户。已登录且目标明确的日常读写可沿用当前会话。
+
+- 从本地 MCP 配置、`DATAWORK_ORIGIN` 和本次请求提取候选地址，展示名称、协议、主机和非默认端口。使用 HTTP 时提示凭据和数据会以明文传输。不要展示密钥或完整配置。
+- 即使只有一个候选或用户在最初的请求中给了地址，也要展示地址并等待明确选择。允许输入新地址或取消。没有候选时先询问地址，收到新地址后回显确认。
+- 确认前不得发起探活、OAuth 发现、MCP 调用、注册或浏览器登录。用户取消、答复不明确或无法交互时停止。目标变化时重新确认。
+
+> 要连接哪台 DataWork 服务器并启动 OAuth 登录？请选择 datawork-team（https://team.example.com:44100）、输入其他地址或取消。
+
+### 确认后接入
+
+如果切换到已有有效会话的服务器，直接进行第 4 步。
 
 1. **前置探活（区分 System MCP 与 Agent Bot MCP）**：
    - 先请求 `GET <DATAWORK_ORIGIN>/v1/health/ready`：
      - 接入 System MCP（`dw_sys_...` / `dw_oat_...`）时，优先检查 `mcp_enabled === true`（兼容旧版服务端未返回 `mcp_enabled` 时回退检查 `api_enabled === true`）；若为 `false`，直接告知用户该实例尚未开启 `RAG_MCP_ENABLED=true`。
      - 接入 Agent Bot MCP（`dw_mcp_...`）时，`/v1/mcp/agent` 独立于 `RAG_TRUSTED_API_ENABLED`，仅需确认目标地址可达（非网络错误/5xx）即可继续注册并通过 `health_check` 验证。
 2. **按 Token 前缀自动路由端点**（切勿将 Token 明文写入本仓库、`mcp.json`、Skill、提示词或 Git 历史）：
-   - 无 Token 且客户端支持 MCP OAuth 2.1 → 直接配置 `POST <DATAWORK_ORIGIN>/v1/mcp`，由客户端自动通过 `/.well-known/oauth-protected-resource` 完成浏览器 PKCE 登录（签发 `dw_oat_...`）
+   - 使用 OAuth 时，先检查 `/.well-known/oauth-protected-resource`。发现成功后，Codex 新增连接可执行 `codex mcp add <未占用的名称> --url "<DATAWORK_ORIGIN>/v1/mcp"`，该命令可能立即发起登录。已有同地址的 OAuth 配置且未登录时，执行 `codex mcp login <名称>`。登录成功后直接进行第 4 步。
    - `dw_sys_...` / `dw_oat_...` → System MCP：`POST <DATAWORK_ORIGIN>/v1/mcp`（22 个工具）
    - `dw_mcp_...` → Agent Bot MCP：`POST <DATAWORK_ORIGIN>/v1/mcp/agent`（4 个工具）
    - **安全存储说明**：Codex 使用 `--bearer-token-env-var` 仅写入环境变量名，不落盘明文；`agy mcp add` 与 `claude mcp add` 在注册时会由当前 Shell 将 `--header "Authorization: Bearer $TOKEN"` 写入客户端本机配置，请确保只在本机受信任目录使用，切勿外泄客户端配置文件或终端历史。
 3. **多实例防冲突自动命名（支持不同域名与同主机不同端口）**：
-   - 推荐直接运行跨平台脚本 `node ./configure-datawork-mcp.mjs --origin "$DATAWORK_ORIGIN" --auto-name --verify --json`（支持 `codex` / `agy` / `claude` / `json` 与 Windows/macOS/Linux）；
+   - 使用 Token 时可运行跨平台脚本 `node ./configure-datawork-mcp.mjs --origin "$DATAWORK_ORIGIN" --auto-name --verify --json`（支持 `codex` / `agy` / `claude` / `json` 与 Windows/macOS/Linux）；
    - 单实例可使用默认名称 `datawork-system`（或 `datawork-agent-bot`）；
    - 当本机已存在同名配置，或需要同时接入多台独立试用机/私有化实例时，取 `DATAWORK_ORIGIN` 主机名首段（小写字母/数字/连字符；若含非默认端口则自动追加 `-<port>`）作为 `<slug>`：
      - System MCP：`datawork-<slug>` + 环境变量 `DATAWORK_<SLUG>_TOKEN`
      - Agent Bot MCP：`datawork-<slug>-bot` + 环境变量 `DATAWORK_<SLUG>_BOT_TOKEN`
    - 如用户给出了明确业务名称，可通过 `--name datawork-<alias>` 覆盖默认派生名；Codex 客户端亦可执行 `./configure-codex-system-mcp.sh --auto-name` 自动完成端点识别与隔离命名，绝不覆盖已有配置。
-4. **配置后自动自检与 `health_check` 能力矩阵感知**：
-   - 注册完成后立即调用 `health_check` 与 `list_knowledge_bases`，直接读取返回的：
+4. **登录后验证连接和读取权限**：
+   - 在选定的服务器上调用 `health_check`。System MCP 有读取权限时，继续调用 `list_knowledge_bases(status="active", limit=1)`，区分空列表和权限错误。检查以下字段。
      - `mode`：`'full'`（开启服务端建库/入库写能力）或 `'readonly'`（只读模式）；
      - `capabilities`：`{ read: true, provision, ingestion, batch_ingest, data_source_sync }`；
      - `instance_version`：服务端运行版本号；

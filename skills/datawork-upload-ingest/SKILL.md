@@ -7,6 +7,8 @@ description: Discover or create DataWork knowledge bases, upload single or batch
 
 Always follow this ordered workflow so uploads never stall at `ready` or fail blindly on read-only servers.
 
+Before setup, switching servers or starting OAuth (including a 401 retry), follow [datawork-auth-setup](../datawork-auth-setup/SKILL.md). Show the exact server origin and wait for the user's explicit selection before connecting. Resume here only after authentication succeeds. Reuse a valid session for ordinary requests on the same server.
+
 ## Step 1 — Preflight Server Write Capabilities
 
 Before calling any write tool, call `health_check` on the target `datawork-system` MCP server and inspect `mode` and `capabilities`:

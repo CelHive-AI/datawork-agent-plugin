@@ -7,6 +7,8 @@ description: Retrieve grounded knowledge from DataWork MCP, iteratively refine l
 
 Use the configured DataWork system MCP tools as the source for user-scoped DataWork content.
 
+Before setup, switching servers or starting OAuth (including a 401 retry), follow [datawork-auth-setup](../datawork-auth-setup/SKILL.md). Show the exact server origin and wait for the user's explicit selection before connecting. Resume here only after authentication succeeds. Reuse a valid session for ordinary requests on the same server.
+
 ## Step 1 — Target Server, Scope & Knowledge Base Selection
 
 1. Check that your DataWork system MCP server (default: `datawork-system`, or an isolated server name such as `datawork-<slug>` / `datawork-<host>-<port>` when connecting multiple servers) is configured in your client, then call `health_check` first on the target server to inspect `mode` (`full` vs `readonly`), `health_check.capabilities` (`read`, `provision`, `ingestion`, `batch_ingest`, `data_source_sync`), `instance_version`, and authorized `scope`. Plan read-only vs write operations directly from `health_check.capabilities`.
