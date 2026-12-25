@@ -78,5 +78,6 @@ mixed types and a user-chosen business key without a connection. Use
 `node dw.mjs records inspect input.json --key code`. Omit --key when no
 identity is needed. Compare only the authorized fields with existing library
 definitions. Never require a source plugin or infer entity identity from names.
-Report missing keys and conflicting row numbers. Let the host confirm purpose,
-record scope, field mapping, conflict handling and destination before sharing.
+Report missing keys and conflicting row numbers. Reuse confirmed scope and mapping.
+Surface unresolved field conflicts to the host. Do not start a new business
+intake or require schema design for an ordinary document upload.

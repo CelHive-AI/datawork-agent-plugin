@@ -5,7 +5,7 @@ description: Discover or create DataWork knowledge bases, upload single or batch
 
 # DataWork Knowledge Base Provisioning, Upload & Publication Workflow
 
-Always follow this ordered workflow so uploads never stall at `ready` or fail blindly on read-only servers.
+For a local field check or projection, use [local selection](#optional-local-selection-before-staging) and stop before authentication or upload. For an authorized upload, follow the ordered checks below.
 
 Before setup, switching servers or starting OAuth (including a 401 retry), follow [datawork-auth-setup](../datawork-auth-setup/SKILL.md). Show the exact server origin and wait for the user's explicit selection before connecting. Resume here only after authentication succeeds. Reuse a valid session for ordinary requests on the same server.
 
@@ -116,7 +116,12 @@ Inspect `pipeline_stages`, `profile_conflicts` and `recoverable_actions` via `ge
 
 ## Optional local selection before staging
 
-Accept ordinary business data independently of the producing application.
+Start from an explicit storage request or an already agreed selection.
+Reuse the agreed scope. Ask only about missing storage decisions such as
+library, path, access, overwrite or publication. Do not repeat upstream
+questions about business goals, collection rules or presentation. An input
+file alone does not authorize upload. If only local checks were requested,
+stop after validation without connecting or initiating authentication.
 Start with a file containing only approved rows. Inspect it locally, then use
 `node dw.mjs records select input.json --include-field code --include-field name --key code --confirm -o selected.json`
 only for fields the user has authorized. This creates a new local file and never
