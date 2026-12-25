@@ -129,3 +129,12 @@ uploads it. Inspect free text for sensitive values. Use the existing capability,
 permission, format and publication checks before any upload. Read back the
 published version and confirm a representative search result before reporting
 success. Keep operation IDs and credentials inside their originating service.
+
+### Reviewed record batches
+
+Work in one trusted private directory per review workflow. Use a JSON spec with origin (exact server origin), kb (document library UUID), visibility ("kb-members", inheriting that library's access), operation ("upload" or "publish"), expires (ISO timestamp with offset), fields (selected column names), key (unique included column) and records (1–100 flat rows). Inspect selected values with the reviewer before any approval. Only metadata is printed by the plan. Changes to selected content, field order, operation, expiry or destination require a new review. For a correction include revisions keyed by 1-based row number with the explicitly reviewed document_id and version_id. Never infer replacement from a filename.
+
+1. Run `node dw.mjs receipts plan spec.json --dir PRIVATE_DIR` locally. Verify the actual target, visibility, operation, row numbers and digests with the user.
+2. Record explicit decisions with `node dw.mjs receipts approve spec.json --dir PRIVATE_DIR --key REVIEW --field 1 --field 3 --confirm`. Substitute reject or revoke for those decisions. Revocation stops future attempts. It does not undo a completed write. Keep the original spec for revoking a superseded plan. Decisions are local and assume a trusted operator.
+3. Only for an authorized batch, run `node dw.mjs receipts run spec.json --dir PRIVATE_DIR --key REVIEW --confirm` using the already authorized profile. No interactive login. Missing grants, unconfirmed targets and expired plans require review. Every retry must use this same private directory. Protect it like session state because it can temporarily contain a staging reference.
+4. Use `receipts status spec.json --dir PRIVATE_DIR` and inspect each phase and issue. Repeat run for processing or uncertain outcomes. Reconcile a stale staging reference manually before any replacement. An upload can stop at ready. Publication needs separate publication scope, current-version checks and a matching citation with a source hash. Report published_unverified separately. A failed readback never triggers another upload. Do not share local journals, source specs or staging references.

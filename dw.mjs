@@ -16,7 +16,10 @@ import { batch, ingest, kbPath } from './dw-ingest.mjs'
 import { directoryPath, readMetadata } from './dw-manifest.mjs'
 import { collectSearchPages, exportSearch } from './dw-search.mjs'
 
-const help = `dw records inspect <records.json> [--key <column>]
+const help = `dw receipts plan|status <spec.json> --dir <private-dir>
+dw receipts approve|reject|revoke <spec.json> --dir <private-dir> --field <row-number> --key <review> --confirm
+dw receipts run <spec.json> --dir <private-dir> --key <review> --confirm
+dw records inspect <records.json> [--key <column>]
 dw records select <records.json> --include-field <column> [--include-field <column> ...] [--key <column>] --confirm -o <new.json>
 dw auth login|status [--oauth]
 dw kb list [--include-fields] [--type default|custom|faq|data]
@@ -130,6 +133,10 @@ async function main() {
     }
   })
   if (!command || options.help || command === 'help') return console.log(help)
+  if (command === 'receipts') {
+    const { receipts } = await import('./dw-receipts.mjs')
+    return report(await receipts(sub, rest, options, dataworkClient), options)
+  }
   if (command === 'records') {
     const { localRecords } = await import('./dw-records.mjs')
     return report(await localRecords(sub, rest, options), options)
