@@ -1,10 +1,31 @@
+<div align="center">
+
 # DataWork Agent Plugin
 
-**CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），内置 **5 项场景化专业 Skill** 与标准化接入工具，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
+**CelHive DataWork 官方 Agent Plugin 分发包。**
 
-批量目录导入、增量同步、组织词表与 Profile 配置迁移、批量路径/标签迁移与回滚（`dw doc bulk-metadata`）、只读版本集（`dw set`）、文档关联（`dw doc link|unlink`）、抽取状态诊断（`dw profile status`）与检索导出见 [dw CLI 使用指南](docs/dw.md)。
+内置 5 项场景化专业 Skill、完整 `dw` CLI 与跨平台 MCP 一键接入工具，安全连接 DataWork 知识库。
 
-**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**。安装 Skills 后还要添加、信任并启用 MCP 连接器，再完成 OAuth 授权。
+[![版本](https://img.shields.io/badge/version-1.4.0--beta-orange)](CHANGELOG.md)
+[![Agent Plugins](https://img.shields.io/badge/Agent_Plugins-1.0.0-0969da)](plugin.json)
+[![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-1f883d)](#概览两套独立-mcp-端点)
+[![Node.js](https://img.shields.io/badge/Node.js-24.x-339933?logo=nodedotjs&logoColor=white)](docs/dw.md)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
+
+[最新更新](#最新更新) · [内置 Skills](#内置-skills-总览共-5-项) · [MCP 端点](#概览两套独立-mcp-端点) · [快速接入](#1-准备工作一键登录或获取凭证) · [dw CLI](docs/dw.md) · [多服务器隔离](#3-多服务器--独立租户实例接入指南不同服务器如何处理) · [更新记录](CHANGELOG.md)
+
+</div>
+
+> **插件状态：** Beta 1.4.0（与 DataWork 主应用同步发版，遵循 Agent Plugins 1.0.0 规范）。支持 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意 Streamable HTTP MCP 客户端。**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**（安装 Skills 后还需添加、信任并启用 MCP 连接器，再完成 OAuth 授权）。
+
+## 最新更新
+
+**Beta 1.4.0 · 2026 年 12 月**
+
+- **新增第 5 项专业 Skill `datawork-schema-design`（#400）：** 按用户业务场景按需加载档案、公文、合同、财报与工程标准参考（`DCTERMS`、`SKOS`、`RiC-O`、`GB/T 9704`、`DA/T 46`、`FIBO`、`UBL`、`XBRL`、`IEC 61355`、`DITA`），自动生成 `vocab.json`、`profile.json` 与 `.dwmeta.yaml` 并经 `--dry-run` 安全下发，不在存储层写死内置词表。
+- **System MCP（`/v1/mcp`）扩展至 29 个工具（#399、#416、#418）：** 新增虚拟目录树浏览（`browse_knowledge_tree`）、L1 文档大纲与静默解析退化告警（`get_document_outline` 含 `parse_quality`）、受控 L2 切片精读（`read_document_chunks`）、元信息热更新（`update_document_metadata`）、受控归档与四存储物理删除（`delete_document`）及 6 类手动文档关联（`link_file_relation` / `unlink_file_relation`）。
+- **完整 `dw` CLI 文件治理全生命周期（#361、#396–#418）：** 覆盖建库（`dw kb`）、显式版本覆盖上传（`dw file upload --target-document --confirm-new-version`）、目录增量同步与断点续传（`dw ingest --mode sync --confirm-rename --resume`）、防公式注入分页导出（`dw search --all --format csv|jsonl`）、批量路径/标签迁移与一键回滚（`dw doc bulk-metadata --dry-run|--confirm --rollback-file`）、只读固定版本集（`dw set`）、文档画像状态诊断（`dw profile status`）、REST/MCP 双路哈希校验下载（`dw download --via rest|mcp`）以及面向可信内网 HTTP 实例的显式开关 `DATAWORK_ALLOW_INSECURE_HTTP=true`（默认严格要求 HTTPS）。
+- **实例托管分发、校验与回滚（#381）：** 支持通过 `update-plugin.mjs` 检测实例或公开仓更新、校验发布包 SHA-256 与一键回滚。完整版本变更见 [CHANGELOG.md](CHANGELOG.md)，完整命令行参数与示例见 [dw CLI 使用指南](docs/dw.md)。
 
 ## 内置 Skills 总览（共 5 项）
 
