@@ -2,7 +2,7 @@
 
 **CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），内置 **5 项场景化专业 Skill** 与标准化接入工具，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
 
-批量目录导入、增量同步、组织词表与 Profile 配置迁移、检索诊断见 [dw CLI 使用指南](docs/dw.md)。
+批量目录导入、增量同步、组织词表与 Profile 配置迁移、批量路径/标签迁移与回滚（`dw doc bulk-metadata`）、只读版本集（`dw set`）、文档关联（`dw doc link|unlink`）、抽取状态诊断（`dw profile status`）与检索导出见 [dw CLI 使用指南](docs/dw.md)。
 
 **WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**。安装 Skills 后还要添加、信任并启用 MCP 连接器，再完成 OAuth 授权。
 
@@ -24,7 +24,7 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 
 | Server 名称 | 端点路径 | 凭证类型 | 权限边界与工具能力 |
 | --- | --- | --- | --- |
-| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **26 个工具**：健康检查、知识库发现、混合检索/文件检索/跨文件证据比对、文件关联、受下载策略保护的原件获取（`get_document_source`）、版本与任务管理、外部数据源同步及可选受控写操作 |
+| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **29 个工具**：健康与诊断自检、知识库发现、虚拟目录树与 L1/L2 渐进阅读、混合检索/文件检索/跨文件证据比对、文件关联查询与手动 link/unlink、受下载策略保护的原件获取（`get_document_source`）、元信息热更新、受控归档/物理删除、版本与任务管理、外部数据源同步及可选受控写操作 |
 | `datawork-agent-bot` | `POST /v1/mcp/agent` | 专用 Bot 凭证（`dw_mcp_...`） | 仅限于已发布的 `qa_agent` 业务场景 × 已启用的 `wecom_mcp_server` 连接器 × 绑定知识库交集，提供 **4 个工具**：`ask_agent`、`get_agent_info`、`health_check`、`get_agent_file` |
 
 > **零密钥安全边界**：请始终通过客户端原生密钥管理或环境变量注入 Token。切勿将任何真实 Token 写入本仓库、`mcp.json`、Skill、提示词或 Git 提交历史。

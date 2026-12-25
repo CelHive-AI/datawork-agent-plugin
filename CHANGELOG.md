@@ -2,6 +2,14 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
+## 1.4.0-beta
+
+- Synchronized plugin package version with DataWork `1.4.0-beta`.
+- Expanded bundled Skills to **5 modular Skills** by adding `datawork-schema-design` (`#400`).
+- Expanded System MCP (`/v1/mcp`) coverage to **29 tools**, adding `browse_knowledge_tree`, `get_document_outline` (with `parse_quality` warnings), `read_document_chunks`, `update_document_metadata`, `delete_document`, `link_file_relation`, and `unlink_file_relation` (`#399`, `#416`, `#418`).
+- Completed full `dw` CLI file-management lifecycle: `dw kb`, `dw file stage|upload --target-document --confirm-new-version`, `dw ingest --mode sync --confirm-rename --resume`, `dw search --all --format csv|jsonl`, `dw doc metadata|bulk-metadata|link|unlink|archive|delete`, `dw set`, `dw profile status`, `dw download --via rest|mcp`, and explicit `DATAWORK_ALLOW_INSECURE_HTTP=true` opt-in for trusted internal/demo HTTP hosts while preserving strict HTTPS defaults (`#396`, `#397`, `#399`, `#410`, `#415`, `#416`, `#418`).
+- Added repeatable live plugin UAT (`scripts/uat-datawork-agent-plugin.mjs`), 6-scenario enterprise file-management UAT (`scripts/uat-file-management-scenarios.mjs`), and 5-scenario hardening/chaos UAT (`scripts/uat-file-management-hardening.mjs`), verified end-to-end against a live demo instance.
+
 ## 1.3.0-rc.6
 
 - Add instance-hosted plugin manifest and ZIP/tar.gz package distribution, release SHA-256 validation, explicit update decisions and rollback support (#381).

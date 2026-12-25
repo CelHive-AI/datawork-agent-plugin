@@ -85,8 +85,9 @@ async function oauth(origin) {
 export async function dataworkClient({ profile, oauth: useOAuth }, env = process.env) {
   const key = profile && deriveTokenEnvVar(profile)
   const origin = normalizeOrigin(key ? env[key.replace(/TOKEN$/, 'ORIGIN')] : env.DATAWORK_ORIGIN)
-  if (!origin.startsWith('https:') && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname))
-    throw Error('HTTPS required outside localhost')
+  const allowInsecureHttp = String(env.DATAWORK_ALLOW_INSECURE_HTTP ?? '').trim().toLowerCase() === 'true'
+  if (!origin.startsWith('https:') && !allowInsecureHttp && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname))
+    throw Error('HTTPS required outside localhost (set DATAWORK_ALLOW_INSECURE_HTTP=true for trusted internal/demo HTTP hosts)')
   const token = useOAuth
     ? await oauth(origin)
     : key
