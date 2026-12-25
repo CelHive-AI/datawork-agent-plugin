@@ -1,17 +1,20 @@
 # DataWork Agent Plugin
 
-**CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），内置 **4 项场景化专业 Skill** 与标准化接入工具，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
+**CelHive DataWork** 官方 Agent Plugin 分发包（遵循 Agent Plugins 1.0.0 规范），内置 **5 项场景化专业 Skill** 与标准化接入工具，帮助 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意支持 Streamable HTTP 的 MCP 客户端安全连接 DataWork 知识库。
+
+批量目录导入、增量同步、组织词表与 Profile 配置迁移、检索诊断见 [dw CLI 使用指南](docs/dw.md)。
 
 **WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**。安装 Skills 后还要添加、信任并启用 MCP 连接器，再完成 OAuth 授权。
 
-## 内置 Skills 总览（共 4 项）
+## 内置 Skills 总览（共 5 项）
 
 | Skill 名称 | 触发场景与核心职责 |
 | --- | --- |
 | `datawork-auth-setup` | **服务器确认与登录认证**。先请用户确认地址，再检查服务并启动 OAuth 登录。支持个人及管理员 Token、多服务器配置和错误排查。 |
 | `datawork-upload-ingest` | **建库、上传、状态追踪与发布闭环**：前置检查 `capabilities`、发现并选择文档库、空库时 `create_knowledge_base` + 轮询 `get_job`、单文件 `upload_ref` / 批量 `upload_documents_batch` / 外部数据源同步、失败重试/取消及 `ready` → `publish_document_version` 显式发布 |
 | `datawork-knowledge` | **查知识、检索改写优化与精确证据/原件获取**：文档库混合检索与显式页码定向、空命中/低相关度时的拆解改写→文件锁定→关系追踪→版本核验优化循环、严格引用保留、`get_document_source`（≤10 MiB）与 REST 大文件回退及防提示词注入 |
-| `datawork-file-search` | **查文件、筛选标签/画像字段与文件关系**：先用 `list_knowledge_bases(include_document_fields=true)` 发现真实字段 Schema、严格按 `tags`（`contains_any`）/`date`（`eq`/`gte`/`lt`）/`text`/`number` 构造 `field_filters`、防误传内置字段到 `include_fields`、零查询分页排序及 `get_file_relations` 关联文件追溯 |
+| `datawork-file-search` | **查文件、筛选标签/画像字段、文件关系与批量分析编排**：先用 `list_knowledge_bases(include_document_fields=true)` 发现真实字段 Schema、严格按 `tags`/`date`/`text`/`number` 构造过滤、零查询分页排序、`get_file_relations` 关联文件追溯及客户端侧跨文件批量抽取与溯源导出指引 |
+| `datawork-schema-design` | **文档类型分类与字段 Schema 建模**：按用户场景按需加载档案/公文/合同采购/财报/工程标准参考（`DCTERMS`/`SKOS`/`RiC-O`/`GB/T 9704`/`DA/T 46`/`FIBO`/`UBL`/`XBRL`/`IEC 61355`/`DITA`），生成 `vocab.json` / `profile.json` / `.dwmeta.yaml` 并经 `dw vocab\|profile apply --dry-run` 安全下发 |
 
 ---
 
@@ -21,7 +24,7 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 
 | Server 名称 | 端点路径 | 凭证类型 | 权限边界与工具能力 |
 | --- | --- | --- | --- |
-| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **22 个工具**：健康检查、知识库发现、混合检索/文件检索/跨文件证据比对、文件关联、受下载策略保护的原件获取（`get_document_source`）、版本与任务管理、外部数据源同步及可选受控写操作 |
+| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **26 个工具**：健康检查、知识库发现、混合检索/文件检索/跨文件证据比对、文件关联、受下载策略保护的原件获取（`get_document_source`）、版本与任务管理、外部数据源同步及可选受控写操作 |
 | `datawork-agent-bot` | `POST /v1/mcp/agent` | 专用 Bot 凭证（`dw_mcp_...`） | 仅限于已发布的 `qa_agent` 业务场景 × 已启用的 `wecom_mcp_server` 连接器 × 绑定知识库交集，提供 **4 个工具**：`ask_agent`、`get_agent_info`、`health_check`、`get_agent_file` |
 
 > **零密钥安全边界**：请始终通过客户端原生密钥管理或环境变量注入 Token。切勿将任何真实 Token 写入本仓库、`mcp.json`、Skill、提示词或 Git 提交历史。
@@ -165,7 +168,7 @@ agy plugin list --json
 export DATAWORK_ORIGIN="https://datawork.example.com"
 export DATAWORK_SYSTEM_TOKEN="dw_sys_..."
 
-# 用户级 System MCP（/v1/mcp，22 个工具）
+# 用户级 System MCP（/v1/mcp，26 个工具）
 agy mcp add --header "Authorization: Bearer $DATAWORK_SYSTEM_TOKEN" \
   datawork-system "$DATAWORK_ORIGIN/v1/mcp"
 
@@ -328,7 +331,7 @@ claude mcp add --transport http datawork-system "$DATAWORK_ORIGIN/v1/mcp" \
      - 接入 Agent Bot MCP（`dw_mcp_...`）时，`/v1/mcp/agent` 独立于 `RAG_TRUSTED_API_ENABLED`，仅需确认目标地址可达（非网络错误/5xx）即可继续注册并通过 `health_check` 验证。
 2. **按 Token 前缀自动路由端点**（切勿将 Token 明文写入本仓库、`mcp.json`、Skill、提示词或 Git 历史）：
    - 使用 OAuth 时，先检查 `/.well-known/oauth-protected-resource`。发现成功后，Codex 新增连接可执行 `codex mcp add <未占用的名称> --url "<DATAWORK_ORIGIN>/v1/mcp"`，该命令可能立即发起登录。已有同地址的 OAuth 配置且未登录时，执行 `codex mcp login <名称>`。登录成功后直接进行第 4 步。
-   - `dw_sys_...` / `dw_oat_...` → System MCP：`POST <DATAWORK_ORIGIN>/v1/mcp`（22 个工具）
+   - `dw_sys_...` / `dw_oat_...` → System MCP：`POST <DATAWORK_ORIGIN>/v1/mcp`（26 个工具）
    - `dw_mcp_...` → Agent Bot MCP：`POST <DATAWORK_ORIGIN>/v1/mcp/agent`（4 个工具）
    - **安全存储说明**：Codex 使用 `--bearer-token-env-var` 仅写入环境变量名，不落盘明文；`agy mcp add` 与 `claude mcp add` 在注册时会由当前 Shell 将 `--header "Authorization: Bearer $TOKEN"` 写入客户端本机配置，请确保只在本机受信任目录使用，切勿外泄客户端配置文件或终端历史。
 3. **多实例防冲突自动命名（支持不同域名与同主机不同端口）**：
@@ -408,8 +411,55 @@ curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
 - **Agent Plugins 1.0.0 规范边界**：Agent Plugins 1.0.0 将 `mcp.json` 中的 headers 视为静态数据且禁止环境变量展开，因此本包刻意保持 `mcp.json` 中 `mcpServers: {}` 为空，由宿主客户端安全管理鉴权信息。
 - **传输安全**：生产环境必须使用 **HTTPS**；如管理员在受控试用/演示环境提供了 HTTP 地址，请显式设置 `DATAWORK_ORIGIN`，仅使用短期 Token 并在测试结束后立即吊销。
 - **详细参考文档**：
-  - [MCP 工具参考手册（`docs/mcp-tools.md`）](./docs/mcp-tools.md) — 22 个 System MCP 工具与 4 个 Agent Bot MCP 工具的完整参数、权限与错误码说明。
+  - [MCP 工具参考手册（`docs/mcp-tools.md`）](./docs/mcp-tools.md) — 26 个 System MCP 工具与 4 个 Agent Bot MCP 工具的完整参数、权限与错误码说明。
   - [Public REST API 快速参考（`docs/public-api.md`）](./docs/public-api.md) — 自动化入库、检索、任务轮询与大文件原件下载（> 10 MiB）接口说明。
   - [版本变更记录（`CHANGELOG.md`）](./CHANGELOG.md) — 随 DataWork 主版本同步的发布记录。
 - **开源协议**：基于 [Apache License 2.0](./LICENSE) 分发。
 - **技术支持**：环境地址、Token 签发与权限问题请联系您的 DataWork 企业管理员。
+
+### System Admin API 与 CLI
+
+零依赖 `dw.mjs` 通过受控配置 API 管理 Profile、管线和词表，支持已发布文件回填、目录批量入库及原件流式下载。将 `DATAWORK_ORIGIN` 与 `DATAWORK_SYSTEM_TOKEN` 配置为环境变量，令牌不会写入文件。
+
+```sh
+node dw.mjs profile export --kb <knowledge-base-id> -o profile.yaml
+node dw.mjs profile apply --kb <knowledge-base-id> -f profile.yaml --dry-run
+node dw.mjs profile backfill --kb <knowledge-base-id> --document-id <document-uuid>
+node dw.mjs pipeline export --kb <knowledge-base-id> -o pipeline.yaml
+node dw.mjs pipeline apply --kb <knowledge-base-id> -f pipeline.yaml --dry-run
+node dw.mjs download <knowledge-base-id> <document-id> <version-id> -o source.bin
+```
+
+写操作复用现有用户、企业和知识库授权，以及配置乐观锁。CLI 提供配置预览，正式写入时再次提交当前 revision。
+
+### DataWork Plugin UAT（只读与全套读写双模式）
+
+仓库提供 `scripts/uat-datawork-agent-plugin.mjs`（样例环境变量见 `.env.uat.example`）可重复验收真实 System MCP 与 `dw` CLI 链路：
+
+- **只读模式（`--mode readonly`，默认）**：适合只读实例，使用短期只读 Token 校验健康/能力、工具发现、授权库、文件搜索与分页续接、L0/L1/L2 渐进阅读、版本链、关联关系、版本固定证据和 MCP 原件 SHA-256；未执行的写能力逐项标记 `NOT_RUN`：
+  ```sh
+  node scripts/uat-datawork-agent-plugin.mjs --mode readonly --json-out /tmp/datawork-plugin-uat-ro.json
+  ```
+- **全套读写模式（`--mode full`）**：面向隔离验收实例，自动创建随机临时知识库与 1 天期用户 Token，完整串联单文件/批量暂存上传、目录同步全分支（预检、同根幂等、移动、模糊改名确认、双根隔离、中断恢复）、元数据编辑、重处理/发布/回滚、受控归档与未发布草稿删除、分页导出、REST/MCP 双通道下载校验、撤权即时 `401` 与 `finally` 清理核验：
+  ```sh
+  node scripts/uat-datawork-agent-plugin.mjs --mode full --json-out /tmp/datawork-plugin-uat-full.json
+  ```
+
+缺少必需配置输出 `BLOCKED` 并退出 `2`。服务、内容或清理检查失败输出 `FAIL` 并退出 `1`。全部通过输出 `PASS` 并退出 `0`。报告记录服务器版本、插件版本、客户端名称/版本、未测试客户端清单和 Git SHA，不含 Token 或密码。
+
+### 版本检查与更新
+
+查询当前实例的推荐版本与最低兼容版本：
+
+```sh
+node configure-datawork-mcp.mjs --check-update --origin "$DATAWORK_ORIGIN" --json
+```
+
+升级前先检查实例版本、变更摘要和兼容状态，再由用户显式确认：
+
+```sh
+node configure-datawork-mcp.mjs --update --yes --origin "$DATAWORK_ORIGIN" --source instance
+node configure-datawork-mcp.mjs --rollback
+```
+
+内网 `instance` 来源只请求当前 DataWork 实例。更新器校验 SHA-256、归档路径和必需 Skill，并在替换插件目录前保留上一版备份。现有 MCP 配置与令牌保存在插件目录之外，不会被更新流程读取或改写。

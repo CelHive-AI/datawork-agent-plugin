@@ -52,6 +52,7 @@ For automated pipelines (scheduled ingestion, large file downloads > 10 MiB, or 
 | `POST /v1/knowledge-bases/{id}/documents/{docId}/versions/{verId}/publish` | `document.publish` | Atomically validate and publish a `ready` version (`{ "confirm": true, "reason": "...", "expected_current_version_id": null }`). |
 | `POST /v1/knowledge-bases/{id}/documents/{docId}/versions/{verId}/rollback` | `document.publish` | Restore an `archived` previously published version. |
 | `POST /v1/knowledge-bases/{id}/documents/{docId}/versions/{verId}/reprocess` | `document.write` | Queue a new minor version from fixed source bytes (`Idempotency-Key` required). |
+| `DELETE /v1/knowledge-bases/{id}/documents/{docId}` | `document.write` + `document.publish` + `knowledge.manage` | Archive (`mode="archive"`, `200`) or queue durable deletion (`mode="delete"`, admin-only on unpublished/unarchived versions, `202`) with explicit `confirm: true` and audit `reason`. |
 
 ### Asynchronous Jobs
 

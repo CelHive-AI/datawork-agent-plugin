@@ -49,8 +49,16 @@ MCP write tools **never** accept file paths, remote URLs, or inline file bytes. 
 
 For paths A and B, first confirm the client can securely stage multipart files for the same user, enterprise and library. WorkBuddy connector OAuth alone does not supply a shell token. Never extract client credentials or ask the user to paste them into chat. If staging is unavailable, explain the limitation and offer the web upload flow or a client with secure multipart support.
 
+Use `list_knowledge_bases(include_document_fields=true)` to discover `organization_vocabularies`. For each file, supply a factual `description` (up to 300 characters) as the L0 summary when supported by the file or user. Use a virtual directory such as `/采购/华东` for `hierarchy_path`, excluding the file name. Pass controlled `tags` such as `["area:上海"]`. Omit uncertain values. Choose `rule_only` for zero model cost or defer to library policy with `auto`. Use `force_llm` only when requested. Metadata never replaces the server-issued `upload_ref`.
+
 ### Path A: Single File Upload (1 file)
-1. Stage the local file via REST `multipart/form-data` using the user's Bearer token (`dw_sys_...` or OAuth `dw_oat_...`):
+1. Stage the local file via `dw file stage` (recommended when terminal is available) or REST `multipart/form-data` using the user's Bearer token (`dw_sys_...` or OAuth `dw_oat_...`):
+   ```sh
+   node dw.mjs file stage /path/to/file.pdf --kb "$KB_ID" --json
+   # Or complete stage + MCP upload + wait + explicit publish in one audited command:
+   node dw.mjs file upload /path/to/file.pdf --kb "$KB_ID" --path /采购 --wait --publish --confirm --reason "Approved"
+   ```
+   Or via `curl`:
    ```sh
    curl -sS -X POST "<DATAWORK_ORIGIN>/v1/knowledge-bases/<KB_ID>/uploads" \
      -H "Authorization: Bearer $TOKEN" \
@@ -59,7 +67,7 @@ For paths A and B, first confirm the client can securely stage multipart files f
    - Capture the returned `upload_ref` (`ur_...`, valid for **15 minutes**).
    - Optional: call `GET <DATAWORK_ORIGIN>/v1/knowledge-bases/<KB_ID>/pipelines` only if the user needs a specific `pipeline_id` or `document_type`.
 2. Call MCP `upload_document`:
-   - Arguments: `{ knowledge_base_id, upload_ref, idempotency_key, pipeline_id?, document_type? }`
+   - Arguments: `{ knowledge_base_id, upload_ref, idempotency_key, pipeline_id?, document_type?, hierarchy_path?, tags?, description?, l0_mode? }`
    - Generate a deterministic `idempotency_key` per logical upload and reuse the exact same key on retries before `upload_ref` expires.
    - Save returned `job_id`, `document_id`, and `version_id`.
 
@@ -67,7 +75,7 @@ For paths A and B, first confirm the client can securely stage multipart files f
 1. Verify `capabilities.batch_ingest === true`.
 2. Stage each file via `POST /v1/knowledge-bases/<KB_ID>/uploads` to obtain distinct `upload_ref` values.
 3. Call MCP `upload_documents_batch`:
-   - Arguments: `{ knowledge_base_id, items: [{ upload_ref, idempotency_key, pipeline_id?, document_type? }, ...] }` (1–10 items; never repeat an `upload_ref`).
+   - Arguments: `{ knowledge_base_id, items: [{ upload_ref, idempotency_key, pipeline_id?, document_type?, hierarchy_path?, tags?, description?, l0_mode? }, ...] }` (1–10 items; never repeat an `upload_ref`).
    - Save returned `batch_id` and per-item `job_id`s.
 
 ### Path C: Large Corpus / Connected External Drive (100+ files or DingTalk / Feishu / S3)
@@ -75,7 +83,12 @@ For paths A and B, first confirm the client can securely stage multipart files f
 2. Call `trigger_data_source_sync(connection_id, knowledge_base_id, mode="incremental"|"full"|"reconcile", idempotency_key)`.
 3. Track progress via `get_data_source_sync_job(job_id)` (`discovered`, `synced`, `failed`).
 
+For a local directory, use `dw ingest --mode sync`. The directory keeps a versioned `.dw-ingest-state/index.json` with a stable sync-root identity and remote document/version bindings. Run a dry-run first when a directory was moved, copied, renamed, or contains duplicate content. If the CLI reports `needs_confirmation`, pass an explicit `--confirm-rename "old/path=>new/path"` only after verifying the source file. Use `--adopt-root` when intentionally attaching a moved directory to its existing root identity. The command uses a local lock, rechecks the file SHA-256 before upload, and leaves removed remote files for explicit review.
+
 ## Step 5 — Monitor Processing Status & Recover from Failures
+
+Inspect `pipeline_stages`, `profile_conflicts` and `recoverable_actions` via `get_document` or `get_ingestion_batch`. After publication, verify `l0_source`, tags and path with `retrieve_files`. Use `update_document_metadata` only for a user-authorized correction with management rights.
+
 
 - Single file: poll `get_job(job_id)` periodically (avoid tight spin loops; report `status`, `stage`, `progress`, `retryable`).
 - Batch: poll `get_ingestion_batch(knowledge_base_id, batch_id)` to track every file item's admission and job status.
@@ -95,7 +108,8 @@ For paths A and B, first confirm the client can securely stage multipart files f
    - Pass `expected_current_version_id` (or `null` for first publish) to guard against concurrent publication conflicts (`409 publication_conflict`).
 4. Report the published `document_id`, `version_id`, and knowledge base name so the user can immediately query it.
 
-## Lifecycle Operations (Reprocess & Rollback)
+## Lifecycle Operations (Reprocess, Rollback, Archive & Controlled Deletion)
 
-- **Reprocess existing source bytes** without overwriting history or current published version: call `reprocess_document(knowledge_base_id, document_id, version_id, confirm: true, reason, idempotency_key)`, poll `get_job`, then explicitly publish when `ready`.
-- **Restore a previously published archived version**: inspect `get_document_versions`, confirm target archived `version_id`, then call `rollback_document_version(knowledge_base_id, document_id, version_id, confirm: true, reason, expected_current_version_id?)`.
+- **Reprocess existing source bytes** without overwriting history or current published version: call `reprocess_document(knowledge_base_id, document_id, version_id, confirm: true, reason, idempotency_key)` (or `dw doc reprocess`), poll `get_job`, then explicitly publish when `ready`.
+- **Restore a previously published archived version**: inspect `get_document_versions`, confirm target archived `version_id`, then call `rollback_document_version(knowledge_base_id, document_id, version_id, confirm: true, reason, expected_current_version_id?)` (or `dw doc rollback`).
+- **Archive (unpublish) or queue durable deletion**: call `delete_document(knowledge_base_id, document_id, version_id?, mode="archive"|"delete", confirm: true, reason, expected_current_version_id?)` (or `dw doc archive` / `dw doc delete`). Default `mode="archive"` retires versions from retrieval while preserving immutable history and audit logs. `mode="delete"` requires enterprise/platform admin role and applies only to unpublished, unarchived versions that pass deletion-plan reference checks.

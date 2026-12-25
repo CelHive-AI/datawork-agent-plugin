@@ -18,6 +18,15 @@ Before setup, switching servers or starting OAuth (including a 401 retry), follo
 
 ## Step 2 — Choose the Right Retrieval Pattern
 
+Read progressively and stop when the evidence answers the question.
+
+- L0. Call `browse_knowledge_tree` for published directories and facets. Inspect file cards with `retrieve_files`. Use `list_knowledge_bases(include_document_fields=true)` for organization vocabularies. For broad questions pass `path_prefix`, `tags` or `filters` directly to `retrieve` to search every matching file.
+- L1. Read `get_document_outline` to find sections, page boundaries, slides or sheets. A summary helps choose a document. Verify facts in the source text.
+- L2. Call `read_document_chunks` with the exact version and one selector, e.g. `{"page_range":[2,4]}`. Follow `next_selector` while more text is needed. Preserve source spans and coordinates.
+- L3. Use `retrieve` or `retrieve_files_evidence` for ranked supporting passages and version-specific citations. Inspect `scope_summary` and `zero_hit_diagnostics` before relaxing constraints. Only administrators should use `include_diagnostics` and `explain_document_ids`.
+- L4. Download an authorized original with `get_document_source` only when the task needs the binary or original layout.
+
+
 - **Standard Q&A & Fact Lookup**: call `retrieve(query, knowledge_base_ids?, retrieval_profile_id="baseline-v1")`.
   - For explicit page or slide questions, keep the exact locator phrase in `query` (for example `"第23页"` or `"Slide 12"`).
 - **Named-Document or Version-Pinned Q&A**: first locate the file via `retrieve_files`, then pass `version_ids` (1–20 UUIDs) to `retrieve` so evidence stays strictly within the target file(s).
@@ -48,4 +57,13 @@ Do not give up after one weak hit, and do not guess unverified facts. Run this t
 - Never copy tokens into prompts, Skills, or responses.
 - Report authorization errors (`401`/`403`) transparently rather than silently switching identities.
 
-Use the MCP connection for live data, authorization, and file access. This skill provides workflow guidance only and does not duplicate those tools.
+Use the MCP connection for live data, authorization, and file access. When a terminal is available, use the bundled zero-dependency `dw.mjs` for Document Profile and Pipeline configuration, knowledge-base configuration export, and source downloads larger than the MCP inline limit. Set `DATAWORK_ORIGIN` and `DATAWORK_SYSTEM_TOKEN` in the process environment. Review `--dry-run` output before applying configuration. The CLI does not save credentials.
+
+## Verify an Agent Plugin Connection
+
+The repository includes a dual-mode acceptance runner `scripts/uat-datawork-agent-plugin.mjs` (sample config in `.env.uat.example`):
+
+- **Read-only mode (`--mode readonly`, default)**: configure `DATAWORK_ORIGIN`, `DATAWORK_SYSTEM_TOKEN`, `UAT_KNOWLEDGE_BASE_ID`, `UAT_FILE_NAME`, and `UAT_QUERY` (optional `UAT_EXPECTED_MARKER`), then run `node scripts/uat-datawork-agent-plugin.mjs --json-out <new-report-path>`. Checks health/capabilities, tool discovery, authorized KB scope, file search & cursor pagination, L0/L1/L2 reading, versions, relations, version-pinned evidence, and MCP source SHA-256, marking unexecuted write/sync/revocation items `NOT_RUN`.
+- **Full read-write mode (`--mode full`)**: on an isolated UAT instance, configure `DATAWORK_ORIGIN`, `UAT_ADMIN_EMAIL`, and `UAT_ADMIN_PASSWORD`, then run `node scripts/uat-datawork-agent-plugin.mjs --mode full --json-out <new-report-path>`. Provisions a random temporary KB and 1-day user token, exercises full MCP + `dw` CLI file operations (single/batch upload, directory sync branches, metadata edit, reprocess/publish/rollback, controlled archive/delete, pagination/exports, REST+MCP downloads, immediate `401` after token revocation), and verifies cleanup in `finally`.
+
+Missing target settings produce `BLOCKED` with exit code 2, failed checks or cleanup failures produce `FAIL` with exit code 1, and a complete run produces `PASS` with exit code 0. Reports record server/plugin/client versions, untested clients, and Git SHA without storing credentials.

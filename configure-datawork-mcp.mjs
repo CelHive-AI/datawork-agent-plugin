@@ -12,6 +12,9 @@ Cross-platform, zero-dependency DataWork MCP installer for Codex, Antigravity (a
 Claude Code, and generic Streamable HTTP MCP JSON clients.
 
 Options:
+  --check-update | --update | --rollback  Check, explicitly install (--yes), or restore
+  --source auto|instance|public           Prefer the instance unless public is selected
+  --skip-version | --later | --changelog  Save a decision or read release notes
   --client <auto|codex|agy|claude|json>  Target client (default: auto)
   --origin <url>                         DataWork origin (or set DATAWORK_ORIGIN)
   --name <server-name>                   Override MCP server name (or DATAWORK_MCP_NAME)
@@ -313,6 +316,12 @@ export async function verifyMcpHealthCheck(plan, fetchImpl = fetch) {
 }
 
 async function main() {
+  const argv = process.argv.slice(2)
+  if (argv.some(arg => ['--check-update', '--update', '--rollback', '--skip-version', '--later', '--changelog'].includes(arg))) {
+    const { updatePlugin } = await import('./update-plugin.mjs')
+    console.log(JSON.stringify(await updatePlugin(argv), null, 2))
+    return
+  }
   const options = parseArgs(process.argv.slice(2))
   if (options.help) {
     printUsage()

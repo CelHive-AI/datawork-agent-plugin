@@ -4,6 +4,12 @@ Versions of `datawork-agent` are synchronized directly with the DataWork (`basel
 
 ## 1.3.0-rc.6
 
+- Add instance-hosted plugin manifest and ZIP/tar.gz package distribution, release SHA-256 validation, explicit update decisions and rollback support (#381).
+- Show the connected instance plugin version and update source on Settings and Admin Plugins pages (#381).
+- Include optional distribution metadata in System MCP health checks (#381).
+- Add scoped `dw.mjs` workflows for Document Profile and Pipeline configuration, backfill, GitOps export, batch ingestion and hash-verified source downloads (#361).
+- Extend the existing admin configuration endpoints to use live System MCP user, organization and knowledge-base authorization (#361).
+
 - Synchronized plugin package version with DataWork `1.3.0-rc.6`.
 - Document separate WorkBuddy Skills and OAuth connector setup, including trust, the enable switch and verification in the current client (`#377`).
 - Explain deployment flags, user grants, secure file staging and worker checks for knowledge-base creation and uploads (`#377`).

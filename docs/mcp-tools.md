@@ -10,7 +10,7 @@ JSON-RPC batches are not supported, and request bodies are capped at 64 KiB. Bus
 
 ---
 
-## 1. System MCP (`POST /v1/mcp` — 22 Tools)
+## 1. System MCP (`POST /v1/mcp` — 29 Tools)
 
 Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the user or an administrator. DataWork re-evaluates user status, enterprise membership, organization role, knowledge-base scope, and `download_policy` on every call.
 
@@ -27,26 +27,43 @@ Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the use
 - `instance_version`: running DataWork application version string.
 - `write_diagnostics.disabled_flags` (optional) lists switch names whose effective value is not `true` for creation, staging, basic ingestion or structured/batch MCP ingestion. Only consider switches required by the requested operation.
 - `scope.write_permissions` (optional) lists current grants among `knowledge_base.create`, `document.write` and `document.publish`. An empty array means no such grant. Absence on older servers leaves grants unknown. Organization and library checks still apply.
-- Check `RAG_TRUSTED_API_ENABLED` and `RAG_INGESTION_ENABLED` for REST upload staging. MCP batch uploads and individual XLSX, HTML, HTM, JSON and JSONL files also need `RAG_FILE_INGEST_EXPANSION_ENABLED` and `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED`. A client needs a secure authorized multipart uploader to obtain an `upload_ref`. See [upload steps](./public-api.md).
+- Check `RAG_TRUSTED_API_ENABLED` and `RAG_INGESTION_ENABLED` for REST upload staging. MCP batch uploads and individual XLSX, HTML, HTM, JSON and JSONL files also need `RAG_FILE_INGEST_EXPANSION_ENABLED` and `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` (plus `RAG_PUBLIC_REST_FILE_INGEST_ENABLED` for direct REST / `dw ingest` structured uploads). `write_diagnostics.extraction_model_configured` indicates whether the default `extraction` model is configured for Document Profile backfill. A client needs a secure authorized multipart uploader to obtain an `upload_ref`. See [upload steps](./public-api.md).
 
-### 1.2 Retrieval, Relations & Original Source (5 Tools)
+For L0 discovery, inspect `organization_vocabularies`, `root_paths` and `filter_operators` with `include_document_fields=true`. Use the same flat filters in `browse_knowledge_tree`, `retrieve_files` and `retrieve` with `document.read` and `rag.retrieve`. Direct metadata filtering searches the whole matching scope. Explicit `version_ids` remain limited to 20.
+
+```json
+{
+  "path_prefix": "/采购",
+  "tags": {"all":["area:上海"],"none":["type:草稿"]},
+  "filters":[{"field":"amount","operator":"between","value":[100,200]}]
+}
+```
+
+Use `tags.any`, `tags.all` and `tags.none` with canonical terms or aliases. Optional `source_systems`, `published_range` and `source_modified_range` accept a source array and ISO ranges with inclusive `gte` and exclusive `lt`. Each filter has an optional `knowledge_base_id`, a `namespace` (default `profile`, also `source`, `system`, `tag`), `field`, `operator` and optional `value`. Use scalar values for `eq`, `neq`, `contains`, `prefix`, `gt`, `gte`, `lt`, `lte`, arrays for `contains_any`, `contains_all`, `not_in`, a pair for inclusive `between`, and omit the value for `is_empty` and `is_not_empty`. The legacy UUID-keyed `field_filters` remain available for file discovery. Correct a rejected filter using `recovery_hint`.
+
+`retrieve_files` returns `matched_total`, `normalized_filters`, optional `facets`, and per-version virtual URIs, tags and summaries. Check `scope_summary` and `zero_hit_diagnostics` in `retrieve`. Administrators can request `include_diagnostics: true` and up to 50 `explain_document_ids` to inspect document-level exclusions and candidate scores.
+
+### 1.2 Retrieval, Relations & Original Source (8 Tools)
 
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |
 | `retrieve` | Read-only | `rag.retrieve` (+ `document.read` if `version_ids` set) | `query` (1–8000 chars), `knowledge_base_ids?` (max 100 **document** KB UUIDs; exclude `faq`/`data` libraries), `retrieval_profile_id?` (`baseline-v1`), `version_ids?` (1–20 UUIDs) | Hybrid vector + BM25 + rerank document retrieval with exact-version citations and source metadata (supports explicit page/slide targeting such as `第23页`). |
 | `retrieve_files` | Read-only | `rag.retrieve` + `document.read` | Optional `query`, `field_filters`, `document_ids`, `knowledge_base_ids` (**document** KBs only; exclude `faq`/`data`), `include_fields` (**custom `document_fields` keys only** — built-in metadata like `file_name`/`source_hash`/`version_id` is always returned and must not be passed here), `sort`, `limit`, `cursor` | Find or paginate authorized published files by file name, title, or typed custom profile field filters grouped by knowledge base. |
-| `retrieve_files_evidence` | Read-only | `rag.retrieve` + `document.read` | `query`, `version_ids` (up to 20 authorized version UUIDs), optional retrieval controls | Retrieve structured evidence and exact citations grouped per `version_id` for cross-file comparison. |
+| `retrieve_files_evidence` | Read-only | `rag.retrieve` + `document.read` | `query`, `version_ids` (up to 20 authorized version UUIDs), optional `max_chunks_per_file` | Retrieve structured evidence and exact citations with an independent per-version recall budget across up to 20 versions. Distinguishes `evidenced`, `no_evidence`, `not_processed`, `timeout`, `permission_denied`, and `failed` (`no_evidence` means un-recalled, not absent from source; retry `retryable_version_ids` on `partial`). |
 | `get_file_relations` | Read-only | `document.read` | Target `knowledge_base_id`, `document_id`, `version_id` (plus optional relation filters) | Query parent documents, child attachments, same-group files, and manual relations within authorized scope. |
+| `browse_knowledge_tree` | Read-only | `document.read` + `rag.retrieve` | Optional `knowledge_base_ids`, flat filters, `depth` (1–3), `include_facets`, `facet_limit` | L0 dynamic counts within published scope. |
+| `get_document_outline` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id?` | L1 published sections, summary, tags, profile and stage status. |
+| `read_document_chunks` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id`, `selector`, `max_chars?` (default 12000) | L2 use one of `section_id`, `page_range`, `slide_range`, `sheet_name`, `chunk_range`. Inclusive pairs start at 1 for pages and slides, 0 for chunks. Resume with `next_selector`. |
 | `get_document_source` | Read-only | `document.read` + KB `download_policy` | `knowledge_base_id`, `document_id`, `version_id` | Return an exact authorized document version binary as an MCP `resource` (`base64` blob + SHA-256 metadata). Enforces live scope and knowledge-base `download_policy`; inline cap is **10 MiB** (larger files return `413 file_too_large` and should use the REST source endpoint). |
 
-### 1.3 Document, Version & Job Management (12 Tools)
+### 1.3 Document, Version & Job Management (16 Tools)
 
 Write tools require the server-side feature flags (`RAG_PROVISION_ENABLED=true` for knowledge-base creation; `RAG_INGESTION_ENABLED=true` for document ingestion and lifecycle mutations; plus `RAG_FILE_INGEST_EXPANSION_ENABLED=true` & `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED=true` for `upload_documents_batch`). On read-only deployments (such as the default Demo), write tools return `503 service_unavailable`.
 
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |
 | `create_knowledge_base` | Write | `knowledge_base.create` | `organization_id`, `name`, `description?` | Create a custom knowledge base asynchronously. Replays original job on identical fields; conflicts on mismatched description. |
-| `upload_document` | Write | `document.write` | `knowledge_base_id`, `upload_ref` (`ur_...`), `idempotency_key`, `pipeline_id?`, `document_type?` | Consume a Server-issued 15-minute `upload_ref` from `POST /v1/knowledge-bases/{id}/uploads`. Produces a `ready` version requiring explicit publication. Never accepts URLs, paths, or inline file bytes. |
+| `upload_document` | Write | `document.write` | `knowledge_base_id`, `upload_ref` (`ur_...`), `idempotency_key`, `target_document_id?`, `confirm_new_version?`, `pipeline_id?`, `document_type?` | Consume a Server-issued 15-minute `upload_ref` from `POST /v1/knowledge-bases/{id}/uploads`. Supports explicit new-version upload via `target_document_id` + `confirm_new_version` and reports advisory `duplicate_matches` when another active document shares the same `source_hash`. Produces a `ready` version requiring explicit publication. Never accepts URLs, paths, or inline file bytes. |
 | `upload_documents_batch` | Write | `document.write` | `knowledge_base_id`, `items` (1–10 items of `{ upload_ref, idempotency_key, pipeline_id?, document_type? }`) | Consume up to 10 `upload_ref` entries (total ≤ 500 MB) into a durable ingestion batch. |
 | `get_ingestion_batch` | Read-only | `document.read` | `knowledge_base_id`, `batch_id` | Inspect a durable public ingestion batch and each file item's job status. |
 | `get_document` | Read-only | `document.read` | `knowledge_base_id`, `document_id` | Read latest and currently published version metadata. |
@@ -57,6 +74,12 @@ Write tools require the server-side feature flags (`RAG_PROVISION_ENABLED=true` 
 | `get_job` | Read-only | `document.read` or `knowledge_base.create` | `job_id` | Query a provisioning or document ingestion job's status, stage, progress, and retryability. |
 | `retry_job` | Write | `document.write` | `job_id` | Retry a failed retryable document ingestion job without creating a new version. |
 | `cancel_job` | Destructive write | `document.write` | `job_id` | Cancel a queued ingestion job still at `received` stage; later stages return `job_state_conflict`. |
+| `update_document_metadata` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, optional `version_id`, one or more of `description`, `hierarchy_path`, `tags`, `profile_overrides`, `trigger_llm_l0` | Audited metadata edit without parsing or embedding. |
+| `delete_document` | Destructive write | `knowledge.manage` + `document.write` + `document.publish` (enterprise/platform admin for `mode="delete"`) | `knowledge_base_id`, `document_id`, optional `version_id`, `mode?` (`archive`\|`delete`, default `archive`), `confirm: true`, `reason`, `expected_current_version_id?`, `confirm_historical_impact?`, `operation_id?` | Archive (unpublish while preserving immutable version history) or queue durable deletion for unpublished, unarchived versions passing deletion plan guards. |
+| `link_file_relation` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `target_document_id`, `kind?` (`related`\|`reference`\|`supersedes`\|`revision`\|`supplement`\|`renewal`), `version_id?`, `target_version_id?`, `note?` | Create or confirm an audited relation between two active documents in the same knowledge base. |
+| `unlink_file_relation` | Destructive write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `relation_id`, `version_id?` | Revoke an active manual file relation by `relation_id` with audit trail. |
+
+Upload metadata applies per item on both upload tools. Pass a factual `description` up to 300 characters, virtual directory `hierarchy_path`, controlled `tags`, optional `profile_overrides` and `l0_mode` (`auto`, `rule_only`, `force_llm`). Inspect `pipeline_stages`, `recoverable_actions` and `profile_conflicts` on the returned document version or batch item.
 
 ### 1.4 External Data Source Sync (3 Tools)
 
