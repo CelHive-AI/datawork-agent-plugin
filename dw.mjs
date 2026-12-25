@@ -16,7 +16,9 @@ import { batch, ingest, kbPath } from './dw-ingest.mjs'
 import { directoryPath, readMetadata } from './dw-manifest.mjs'
 import { collectSearchPages, exportSearch } from './dw-search.mjs'
 
-const help = `dw auth login|status [--oauth]
+const help = `dw records inspect <records.json> [--key <column>]
+dw records select <records.json> --include-field <column> [--include-field <column> ...] [--key <column>] --confirm -o <new.json>
+dw auth login|status [--oauth]
 dw kb list [--include-fields] [--type default|custom|faq|data]
 dw kb create <name> --org <organization-id> [--description <text>] [--watch]
 dw file stage <file> --kb <uuid>
@@ -89,7 +91,7 @@ async function main() {
     'kb', 'mount-path', 'description', 'concurrency', 'profile', 'mode', 'dir', 'reason',
     'cursor', 'format', 'pipeline', 'org', 'type', 'via', 'doc-type', 'l0-mode',
     'target-document', 'target-version', 'idempotency-key', 'version', 'expected-current',
-    'section', 'pages', 'slides', 'sheet', 'chunks', 'max-chars', 'operation-id', 'kind', 'note'
+    'section', 'pages', 'slides', 'sheet', 'chunks', 'max-chars', 'operation-id', 'kind', 'note', 'key'
   ]
   const booleans = [
     'oauth', 'help', 'json', 'dry-run', 'resume', 'watch', 'failed-only', 'ready-only',
@@ -128,6 +130,10 @@ async function main() {
     }
   })
   if (!command || options.help || command === 'help') return console.log(help)
+  if (command === 'records') {
+    const { localRecords } = await import('./dw-records.mjs')
+    return report(await localRecords(sub, rest, options), options)
+  }
   const multiArgCommands = new Set(['kb', 'file', 'doc', 'job', 'batch', 'download', 'set'])
   if (rest.length && !multiArgCommands.has(command))
     throw Error('Unexpected arguments. Quote multi-word queries.')

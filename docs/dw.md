@@ -143,3 +143,14 @@ dw retrieve "付款节点" --kb "$KB" --path /采购 --tag area=华东 --filter 
 `dw search` 默认返回 20 条。用 `--limit` 设置每页 1–100 条，`--cursor` 续接下一页，`--all` 由 CLI 自动遍历。结果包含匹配总数、返回数量、页数、是否还有下一页及续接游标。`--include-field` 可重复指定目标知识库已声明的自定义字段。`--format` 支持 JSON、JSONL 和 CSV，`-o` 将结果写入新文件且不会覆盖已有文件。CSV 会对公式前缀进行转义。加 `--json` 使用紧凑 JSON 输出。
 
 `--filter` 可重复，支持 `字段:操作符:值` 和完整 JSON 条件对象。数组用 JSON，例如 `amount:between:[100,200]`。诊断需管理权限，展示过滤计数、各路分数和指定文档未命中原因。`dw retrieve` 继续使用 MCP 的内容检索能力。
+
+## 业务数据的本地检查和选择
+
+以下两个命令独立运行，不登录、不发起上传。输入为最多 10000 行、16 MiB 的 JSON 对象数组。
+
+```sh
+node dw.mjs records inspect input.json --key code
+node dw.mjs records select input.json --key code --include-field code --include-field name --confirm -o selected.json
+```
+
+检查结果提供字段、缺失数、类型冲突和重复键的行号。业务键可选。选择时拒绝重复或缺失的业务键、敏感列名、混合类型、嵌套值和已有输出文件。未提供的普通字段补 null。字段名检测无法替代内容审查。请先限定记录范围，再核对自由文本、接收位置和可见范围。后续入库沿用目标库的格式、权限与发布规则。不要传入其他插件的配置。

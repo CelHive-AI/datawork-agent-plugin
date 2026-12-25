@@ -113,3 +113,14 @@ Inspect `pipeline_stages`, `profile_conflicts` and `recoverable_actions` via `ge
 - **Reprocess existing source bytes** without overwriting history or current published version: call `reprocess_document(knowledge_base_id, document_id, version_id, confirm: true, reason, idempotency_key)` (or `dw doc reprocess`), poll `get_job`, then explicitly publish when `ready`.
 - **Restore a previously published archived version**: inspect `get_document_versions`, confirm target archived `version_id`, then call `rollback_document_version(knowledge_base_id, document_id, version_id, confirm: true, reason, expected_current_version_id?)` (or `dw doc rollback`).
 - **Archive (unpublish) or queue durable deletion**: call `delete_document(knowledge_base_id, document_id, version_id?, mode="archive"|"delete", confirm: true, reason, expected_current_version_id?)` (or `dw doc archive` / `dw doc delete`). Default `mode="archive"` retires versions from retrieval while preserving immutable history and audit logs. `mode="delete"` requires enterprise/platform admin role and applies only to unpublished, unarchived versions that pass deletion-plan reference checks.
+
+## Optional local selection before staging
+
+Accept ordinary business data independently of the producing application.
+Start with a file containing only approved rows. Inspect it locally, then use
+`node dw.mjs records select input.json --include-field code --include-field name --key code --confirm -o selected.json`
+only for fields the user has authorized. This creates a new local file and never
+uploads it. Inspect free text for sensitive values. Use the existing capability,
+permission, format and publication checks before any upload. Read back the
+published version and confirm a representative search result before reporting
+success. Keep operation IDs and credentials inside their originating service.

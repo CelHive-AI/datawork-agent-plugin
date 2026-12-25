@@ -70,3 +70,13 @@ Every generated `vocab.json`, `profile.json`, and `.dwmeta.yaml` must satisfy th
    node dw.mjs profile backfill --kb "$KB_ID" --document-id "$DOC_ID"
    ```
 6. Verify with `list_knowledge_bases(include_document_fields=true)` and a sample `retrieve_files` / `dw search` query.
+
+## Local business records
+
+For ordinary JSON rows, optionally inspect the field names, missing counts,
+mixed types and a user-chosen business key without a connection. Use
+`node dw.mjs records inspect input.json --key code`. Omit --key when no
+identity is needed. Compare only the authorized fields with existing library
+definitions. Never require a source plugin or infer entity identity from names.
+Report missing keys and conflicting row numbers. Let the host confirm purpose,
+record scope, field mapping, conflict handling and destination before sharing.
