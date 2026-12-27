@@ -53,15 +53,38 @@ async function openRegularFile(filePath) {
   return { full: real, name: basename(real), size: info.size, blob: await openAsBlob(real) }
 }
 
-export async function waitForJob(client, jobId, { intervalMs = 2000, timeoutMs = 240_000 } = {}) {
+export async function waitForJob(client, jobId, { intervalMs = 2000, timeoutMs = 240_000, via = 'mcp' } = {}) {
   requireUuid(jobId, 'job_id')
   const deadline = Date.now() + timeoutMs
   while (true) {
-    const job = await client.tool('get_job', { job_id: jobId })
+    const job = via === 'rest'
+      ? await client.get(`jobs/${jobId}`)
+      : await client.tool('get_job', { job_id: jobId })
     if (!['queued', 'running'].includes(job.status)) return job
     if (Date.now() >= deadline) throw Error(`Timed out waiting for job ${jobId} (status=${job.status})`)
     await sleep(intervalMs)
   }
+}
+
+const KB_CREATE_TYPES = new Set(['custom', 'data'])
+const KB_STORAGE_POLICIES = new Set(['managed', 'external_synced', 'external_reference'])
+const KB_DOWNLOAD_POLICIES = new Set(['allow_all', 'evidence_pages_only', 'deny_members'])
+
+function parseTriBool(raw, label) {
+  if (raw === undefined) return undefined
+  const v = String(raw).trim().toLowerCase()
+  if (v === 'true' || v === '1' || v === 'on') return true
+  if (v === 'false' || v === '0' || v === 'off') return false
+  if (v === 'inherit' || v === 'null' || v === 'default') return null
+  throw Error(`--${label} must be true, false, or inherit`)
+}
+
+function parseBoolOption(raw, label) {
+  if (raw === undefined) return undefined
+  const v = String(raw).trim().toLowerCase()
+  if (v === 'true' || v === '1' || v === 'on') return true
+  if (v === 'false' || v === '0' || v === 'off') return false
+  throw Error(`--${label} must be true or false`)
 }
 
 export async function handleKbCommand(client, sub, args, options) {
@@ -87,19 +110,94 @@ export async function handleKbCommand(client, sub, args, options) {
       ...(firstPage?.filter_operators ? { filter_operators: firstPage.filter_operators } : {})
     }
   }
+  if (sub === 'get') {
+    const [kbId] = args
+    requireUuid(kbId, 'knowledge_base_id')
+    return client.get(`knowledge-bases/${kbId}`)
+  }
   if (sub === 'create') {
     const [name] = args
-    if (!name || !options.org) throw Error('Use dw kb create <name> --org <organization-id> [--description <text>] [--watch]')
-    const created = await client.tool('create_knowledge_base', {
+    if (!name || !options.org) {
+      throw Error('Use dw kb create <name> --org <organization-id> [--type custom|data] [--storage-policy managed|external_synced|external_reference] [--description <text>] [--watch]')
+    }
+    if (options.type && !KB_CREATE_TYPES.has(options.type)) {
+      throw Error('Use --type custom|data')
+    }
+    const storagePolicy = options['storage-policy']
+    if (storagePolicy && !KB_STORAGE_POLICIES.has(storagePolicy)) {
+      throw Error('Use --storage-policy managed|external_synced|external_reference')
+    }
+    if (options.type === 'data' && storagePolicy === 'external_reference') {
+      throw Error('Data knowledge bases (--type data) cannot use --storage-policy external_reference')
+    }
+    const via = options.via ?? 'mcp'
+    if (!['mcp', 'rest'].includes(via)) throw Error('Use --via mcp or --via rest')
+    const payload = {
       organization_id: options.org,
       name,
-      ...(options.description !== undefined ? { description: options.description } : {})
-    })
+      ...(options.description !== undefined ? { description: options.description } : {}),
+      ...(options.type ? { type: options.type } : {}),
+      ...(storagePolicy ? { storage_policy: storagePolicy } : {})
+    }
+    const created = via === 'rest'
+      ? await client.send('knowledge-bases', payload)
+      : await client.tool('create_knowledge_base', payload)
     if (!options.watch || !created.job_id) return created
-    const job = await waitForJob(client, created.job_id)
+    const job = await waitForJob(client, created.job_id, { via })
     return { ...created, job }
   }
-  throw Error('Use dw kb list|create')
+  if (sub === 'update') {
+    const [kbId] = args
+    requireUuid(kbId, 'knowledge_base_id')
+    if (options['download-policy'] && !KB_DOWNLOAD_POLICIES.has(options['download-policy'])) {
+      throw Error('Use --download-policy allow_all|evidence_pages_only|deny_members')
+    }
+    const payload = {
+      ...(options.name !== undefined ? { name: options.name } : {}),
+      ...(options.description !== undefined ? { description: options.description } : {}),
+      ...(options['download-policy'] ? { download_policy: options['download-policy'] } : {})
+    }
+    if (!Object.keys(payload).length) {
+      throw Error('Provide at least one field to update (--name, --description, or --download-policy)')
+    }
+    return client.patch(`knowledge-bases/${kbId}`, payload)
+  }
+  if (sub === 'delete') {
+    const [kbId] = args
+    requireUuid(kbId, 'knowledge_base_id')
+    if (!options.confirm) throw Error('dw kb delete requires --confirm')
+    return client.del(`knowledge-bases/${kbId}`)
+  }
+  if (sub === 'settings') {
+    const [action, kbId] = args
+    requireUuid(kbId, 'knowledge_base_id')
+    if (action === 'get') {
+      return client.get(`knowledge-bases/${kbId}/settings`)
+    }
+    if (action === 'set') {
+      const ingestion = {
+        ...(parseTriBool(options['vlm-recognition'], 'vlm-recognition') !== undefined ? { vlmImageRecognitionEnabled: parseTriBool(options['vlm-recognition'], 'vlm-recognition') } : {}),
+        ...(parseTriBool(options['vlm-annotation'], 'vlm-annotation') !== undefined ? { vlmImageAnnotationEnabled: parseTriBool(options['vlm-annotation'], 'vlm-annotation') } : {}),
+        ...(parseTriBool(options['auto-annotation'], 'auto-annotation') !== undefined ? { autoAnnotationEnabled: parseTriBool(options['auto-annotation'], 'auto-annotation') } : {}),
+        ...(parseTriBool(options['notes-extraction'], 'notes-extraction') !== undefined ? { notesExtractionEnabled: parseTriBool(options['notes-extraction'], 'notes-extraction') } : {}),
+        ...(parseTriBool(options['structured-extraction'], 'structured-extraction') !== undefined ? { structuredExtractionEnabled: parseTriBool(options['structured-extraction'], 'structured-extraction') } : {})
+      }
+      const version = {
+        ...(parseBoolOption(options['auto-publish'], 'auto-publish') !== undefined ? { autoPublish: parseBoolOption(options['auto-publish'], 'auto-publish') } : {}),
+        ...(parseBoolOption(options['wait-for-annotation'], 'wait-for-annotation') !== undefined ? { waitForAnnotationBeforePublish: parseBoolOption(options['wait-for-annotation'], 'wait-for-annotation') } : {})
+      }
+      const payload = {
+        ...(Object.keys(ingestion).length ? { ingestion } : {}),
+        ...(Object.keys(version).length ? { version } : {})
+      }
+      if (!Object.keys(payload).length) {
+        throw Error('Provide at least one setting flag (--auto-publish, --wait-for-annotation, --vlm-recognition, --vlm-annotation, --auto-annotation, --notes-extraction, --structured-extraction)')
+      }
+      return client.patch(`knowledge-bases/${kbId}/settings`, payload)
+    }
+    throw Error('Use dw kb settings get|set <kb-uuid> [...]')
+  }
+  throw Error('Use dw kb list|get|create|update|delete|settings')
 }
 
 export async function handleJobCommand(client, sub, args, options) {
@@ -306,8 +404,9 @@ export async function handleDocCommand(client, sub, args, options) {
     if (options.slides) selectors.push(['slide_range', parseRange(options.slides, 'slides')])
     if (options.sheet) selectors.push(['sheet_name', options.sheet])
     if (options.chunks) selectors.push(['chunk_range', parseRange(options.chunks, 'chunks')])
+    if (options.timecode) selectors.push(['timecode_range', parseRange(options.timecode, 'timecode')])
     if (selectors.length !== 1) {
-      throw Error('Specify exactly one selector: --section, --pages, --slides, --sheet, or --chunks')
+      throw Error('Specify exactly one selector: --section, --pages, --slides, --sheet, --chunks, or --timecode')
     }
     const [key, value] = selectors[0]
     return client.tool('read_document_chunks', {
@@ -697,6 +796,66 @@ export async function handleSetCommand(client, sub, args, options) {
     return client.send(`document-sets/${setId}`, undefined, { method: 'DELETE' })
   }
   throw Error('Use dw set list|create|get|delete')
+}
+
+export async function handleDataCommand(client, sub, _args, options) {
+  if (sub === 'tables') {
+    return client.tool('list_data_tables', {
+      ...(options.kb ? { knowledge_base_ids: [requireUuid(options.kb, '--kb')] } : {}),
+      ...(options.limit ? { limit: Number(options.limit) } : {})
+    })
+  }
+  if (sub === 'query') {
+    const kb = requireUuid(options.kb, '--kb')
+    const tables = (options.table ?? []).map((raw) => {
+      const [aliasPart, rest] = raw.split('=')
+      if (!aliasPart || !rest) throw Error('Use --table alias=<version-uuid>[:sheet]')
+      const [verId, sheetName] = rest.split(':')
+      return {
+        alias: aliasPart.trim(),
+        version_id: requireUuid(verId, '--table version_id'),
+        ...(sheetName ? { sheet: sheetName.trim() } : {})
+      }
+    })
+    const versionId = options.version ? requireUuid(options.version, '--version') : undefined
+    if (!versionId && !tables.length) {
+      throw Error('Use --version <version-uuid> or --table alias=<version-uuid>')
+    }
+    const mode = options.sql ? 'sql' : (options.mode ?? 'aggregate')
+    const filter = options.filter?.length
+      ? (options.filter.length === 1 && options.filter[0].trim().startsWith('{')
+          ? JSON.parse(options.filter[0])
+          : {
+              logic: 'and',
+              conditions: options.filter.map((raw) => {
+                if (raw.trim().startsWith('{')) return JSON.parse(raw)
+                const [key, operator, ...valParts] = raw.split(':')
+                const valRaw = valParts.join(':')
+                const value = valRaw.startsWith('[') ? JSON.parse(valRaw) : (/^-?\d+(?:\.\d+)?$/.test(valRaw) ? Number(valRaw) : valRaw)
+                return { key, operator, value }
+              })
+            })
+      : undefined
+    return client.tool('query_data_table', {
+      knowledge_base_id: kb,
+      ...(tables.length ? { tables } : { version_id: versionId, ...(options.sheet ? { sheet: options.sheet } : {}) }),
+      mode,
+      ...(options.sql ? { sql: options.sql } : {}),
+      ...(options.operation ? { operation: options.operation } : {}),
+      ...(options.aggregation ? { aggregation: options.aggregation } : {}),
+      ...(options['group-by'] ? { group_by_key: options['group-by'] } : {}),
+      ...(options['value-key'] ? { value_key: options['value-key'] } : {}),
+      ...(options['compare-value-key'] ? { compare_value_key: options['compare-value-key'] } : {}),
+      ...(options['target-label'] ? { target_label: options['target-label'] } : {}),
+      ...(options['time-bucket'] ? { time_bucket: options['time-bucket'] } : {}),
+      ...(filter ? { filter } : {}),
+      ...(options['max-groups'] ? { max_groups: Number(options['max-groups']) } : {}),
+      ...(options['fold-others'] ? { fold_others: true } : {}),
+      ...(options['max-rows'] ? { max_rows: Number(options['max-rows']) } : {}),
+      ...(options['min-group-size'] ? { minimum_group_size: Number(options['min-group-size']) } : {})
+    })
+  }
+  throw Error('Use dw data tables|query')
 }
 
 export async function handleEvidenceCommand(client, query, options) {

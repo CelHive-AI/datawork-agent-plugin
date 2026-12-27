@@ -161,5 +161,50 @@ export async function dataworkClient({ profile, oauth: useOAuth }, env = process
       await unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error })
     }
   }
-  return { origin, send, tools, tool, toolRaw, download }
+  async function get(path, opts = {}) {
+    return send(path, undefined, { ...opts, method: 'GET' })
+  }
+  async function patch(path, data, opts = {}) {
+    return send(path, data, { ...opts, method: 'PATCH' })
+  }
+  async function del(path, opts = {}) {
+    return send(path, undefined, { ...opts, method: 'DELETE' })
+  }
+  async function downloadRaw(path, output) {
+    const response = await fetch(origin + '/v1/' + path, {
+      headers: { authorization: 'Bearer ' + token },
+      signal: AbortSignal.timeout(180000),
+      redirect: 'error'
+    })
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null)
+      throw Error(`Download failed (${response.status}${detail?.code ? ' ' + detail.code : ''}${detail?.message ? ' ' + detail.message : ''})`)
+    }
+    if (!response.body) throw Error('Empty response body')
+    await mkdir(dirname(resolve(output)), { recursive: true })
+    const temp = resolve(output) + '.' + randomUUID() + '.part'
+    const hash = createHash('sha256')
+    let bytes = 0
+    const writer = createWriteStream(temp, { flags: 'wx', mode: 0o600 })
+    try {
+      await pipeline(response.body, async function* (chunks) {
+        for await (const chunk of chunks) {
+          hash.update(chunk)
+          bytes += chunk.length
+          yield chunk
+        }
+      }, writer)
+      const actual = hash.digest('hex')
+      await link(temp, output)
+      return {
+        written: output,
+        content_type: response.headers.get('content-type') || 'application/octet-stream',
+        sha256: actual,
+        bytes
+      }
+    } finally {
+      await unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error })
+    }
+  }
+  return { origin, send, get, patch, del, tools, tool, toolRaw, download, downloadRaw }
 }

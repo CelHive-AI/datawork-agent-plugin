@@ -39,6 +39,17 @@
 
 ---
 
+## 接入模式选型：纯 CLI（`dw`）vs 纯 MCP（二选一，无需混用）
+
+| 宿主类型 | 推荐接入模式 | 覆盖能力 |
+| --- | --- | --- |
+| **具备 Shell 能力的 Agent / 开发终端**（Claude Code、Codex、Antigravity、GIAWork、CI/CD） | **纯 CLI（`dw`）**（只需设置 `DATAWORK_ORIGIN` + `DATAWORK_SYSTEM_TOKEN` 或 `--oauth`，**无需配置 MCP Server**） | **100% 全能力闭环**：组织与模型发现（`dw org`/`model`）、中台插件配置控制面（`dw plugin` 平台/企业级启停、模型/作用域/Chart/DataDoctor/Semantica 开关）、建库/更新/设置/删除（含 `type=data` 与 `storage_policy`）、数据源连接 CRUD/浏览/核验/同步与 `dw-edge` Token 管理（`dw source`，仅支持 `--secret-env`/`--secret-file` 零明文注入）、FAQ 管理（`dw faq`）、多模态快照/寻址/时间码检索（`dw asset`）、数据知识库只读 SQL/统计（`dw data`）、大文件上传/目录同步/下载与文档全生命周期治理（`dw file`/`ingest`/`doc`/`search`） |
+| **无 Shell 的对话客户端 / 自动化问答 Bot**（WorkBuddy、Cursor Chat、网页 Chat、企微/钉钉 Bot） | **纯 MCP**（`/v1/mcp` 或 `/v1/mcp/agent`） | **实时按用户权限生效的检索、L1/L2 渐进阅读、多模态预览/寻址、数据表分析与受控元信息治理**；出于零密钥安全边界，数据源连接凭据创建仅在 Web UI 或本地 `dw source` CLI 执行 |
+
+> 完整 `dw` 命令行参考（含 `dw kb`、`dw source`、`dw asset`、`dw data`、`dw file`、`dw ingest`、`dw doc`、`dw search`）见 [dw CLI 使用指南](docs/dw.md)。
+
+---
+
 ## 概览：两套独立 MCP 端点
 
 DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端点：

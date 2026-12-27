@@ -30,7 +30,9 @@ curl -sS "<DATAWORK_ORIGIN>/v1/health/ready"
 
 ## Step 2 — Choose Authentication Path (Zero-Admin First)
 
-Select the lowest-friction auth path supported by the user's client:
+Select the lowest-friction access path for the user's host — **avoid mixing MCP and CLI unnecessarily**:
+- **Shell-capable hosts (Claude Code, Codex, Antigravity, GIAWork, CI)**: **Pure-CLI (`dw`)** is a complete standalone mode covering KBs (`--type data`, `--storage-policy`), data source connections & edge tokens (`dw source` via `--secret-env`/`--secret-file`, zero plaintext secrets), multimodal assets (`dw asset`), data-KB SQL (`dw data`), files, and search using only `DATAWORK_ORIGIN` + `DATAWORK_SYSTEM_TOKEN` (or `dw auth login --oauth`), with no MCP Server registration required.
+- **Non-shell chat hosts (WorkBuddy, web chat, MCP-only IDEs)**: use Streamable HTTP MCP (`/v1/mcp` or `/v1/mcp/agent`) via the paths below:
 
 1. **Preferred — Standard MCP OAuth 2.1 + PKCE (zero manual token copying, zero admin needed)**:
    - Verify OAuth discovery is active:

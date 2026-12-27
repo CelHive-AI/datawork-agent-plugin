@@ -10,7 +10,7 @@ JSON-RPC batches are not supported, and request bodies are capped at 64 KiB. Bus
 
 ---
 
-## 1. System MCP (`POST /v1/mcp` — 29 Tools)
+## 1. System MCP (`POST /v1/mcp` — 34 Tools)
 
 Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the user or an administrator. DataWork re-evaluates user status, enterprise membership, organization role, knowledge-base scope, and `download_policy` on every call.
 
@@ -19,7 +19,7 @@ Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the use
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |
 | `health_check` | Read-only | OAuth or system token | `{}` | Verify service health (`ok` / `degraded` / `unavailable`), deployment `mode` (`full` / `readonly`), structured server `capabilities` (`read`, `provision`, `ingestion`, `batch_ingest`, `data_source_sync`), `instance_version`, instance info, authorized scope summary, and core dependency readiness. Call immediately after client setup to discover whether write tools are enabled before invoking mutations. |
-| `list_knowledge_bases` | Read-only | `knowledge_base.read` (`document.read` if `include_document_fields=true`) | `organization_id?`, `type?` (`default`\|`faq`\|`custom`\|`data`), `status?` (`active`), `limit?` (1–100), `cursor?`, `include_document_fields?` | List authorized active knowledge bases with pagination (`next_cursor`) and optional filterable document profile fields. |
+| `list_knowledge_bases` | Read-only | `knowledge_base.read` (`document.read` if `include_document_fields=true`) | `organization_id?`, `type?` (`default`\|`faq`\|`custom`\|`data`), `status?` (`active`), `limit?` (1–100), `cursor?`, `include_document_fields?` | List authorized active knowledge bases with pagination (`next_cursor`), KB-level `storage_policy` (`managed`\|`external_synced`\|`external_reference`), accurate `capabilities`, and optional filterable document profile fields. |
 
 `health_check` capability matrix fields (returned on authenticated `/v1/mcp` calls):
 - `mode`: `'full'` when server provisioning or ingestion write flags are enabled; `'readonly'` otherwise.
@@ -53,7 +53,7 @@ Use `tags.any`, `tags.all` and `tags.none` with canonical terms or aliases. Opti
 | `get_file_relations` | Read-only | `document.read` | Target `knowledge_base_id`, `document_id`, `version_id` (plus optional relation filters) | Query parent documents, child attachments, same-group files, and manual relations within authorized scope. |
 | `browse_knowledge_tree` | Read-only | `document.read` + `rag.retrieve` | Optional `knowledge_base_ids`, flat filters, `depth` (1–3), `include_facets`, `facet_limit` | L0 dynamic counts within published scope. |
 | `get_document_outline` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id?` | L1 published sections, summary, tags, profile and stage status. |
-| `read_document_chunks` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id`, `selector`, `max_chars?` (default 12000) | L2 use one of `section_id`, `page_range`, `slide_range`, `sheet_name`, `chunk_range`. Inclusive pairs start at 1 for pages and slides, 0 for chunks. Resume with `next_selector`. |
+| `read_document_chunks` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id`, `selector`, `max_chars?` (default 12000) | L2 use one of `section_id`, `page_range`, `slide_range`, `sheet_name`, `chunk_range`, or `timecode_range` (`[start_ms, end_ms]`). Inclusive pairs start at 1 for pages and slides, 0 for chunks and timecodes. Resume with `next_selector`. |
 | `get_document_source` | Read-only | `document.read` + KB `download_policy` | `knowledge_base_id`, `document_id`, `version_id` | Return an exact authorized document version binary as an MCP `resource` (`base64` blob + SHA-256 metadata). Enforces live scope and knowledge-base `download_policy`; inline cap is **10 MiB** (larger files return `413 file_too_large` and should use the REST source endpoint). |
 
 ### 1.3 Document, Version & Job Management (16 Tools)
@@ -76,7 +76,7 @@ Write tools require the server-side feature flags (`RAG_PROVISION_ENABLED=true` 
 | `cancel_job` | Destructive write | `document.write` | `job_id` | Cancel a queued ingestion job still at `received` stage; later stages return `job_state_conflict`. |
 | `update_document_metadata` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, optional `version_id`, one or more of `description`, `hierarchy_path`, `tags`, `profile_overrides`, `trigger_llm_l0` | Audited metadata edit without parsing or embedding. |
 | `delete_document` | Destructive write | `knowledge.manage` + `document.write` + `document.publish` (enterprise/platform admin for `mode="delete"`) | `knowledge_base_id`, `document_id`, optional `version_id`, `mode?` (`archive`\|`delete`, default `archive`), `confirm: true`, `reason`, `expected_current_version_id?`, `confirm_historical_impact?`, `operation_id?` | Archive (unpublish while preserving immutable version history) or queue durable deletion for unpublished, unarchived versions passing deletion plan guards. |
-| `link_file_relation` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `target_document_id`, `kind?` (`related`\|`reference`\|`supersedes`\|`revision`\|`supplement`\|`renewal`), `version_id?`, `target_version_id?`, `note?` | Create or confirm an audited relation between two active documents in the same knowledge base. |
+| `link_file_relation` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `target_document_id`, `kind?` (`related`\|`reference`\|`supersedes`\|`revision`\|`supplement`\|`renewal`\|`derived_from`\|`approved_by`), `version_id?`, `target_version_id?`, `note?` | Create or confirm an audited relation between two active documents in the same knowledge base (including multimodal `derived_from` and compliance `approved_by` lineage). |
 | `unlink_file_relation` | Destructive write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `relation_id`, `version_id?` | Revoke an active manual file relation by `relation_id` with audit trail. |
 
 Upload metadata applies per item on both upload tools. Pass a factual `description` up to 300 characters, virtual directory `hierarchy_path`, controlled `tags`, optional `profile_overrides` and `l0_mode` (`auto`, `rule_only`, `force_llm`). Inspect `pipeline_stages`, `recoverable_actions` and `profile_conflicts` on the returned document version or batch item.
@@ -88,6 +88,21 @@ Upload metadata applies per item on both upload tools. Pass a factual `descripti
 | `list_data_source_connections` | Read-only | `document.read` | `connector_type?` (`dingtalk_wiki`\|`feishu_wiki`\|`s3_compatible`), `knowledge_base_id?`, `limit?` (1–100, default 50) | List authorized external data-source connections in scope. Never returns credentials or secrets. |
 | `trigger_data_source_sync` | Write | `document.write` | `connection_id`, `knowledge_base_id`, `mode?` (`incremental`\|`full`\|`reconcile`, default `incremental`), `idempotency_key` | Queue an asynchronous sync job for an active authorized connection. Replays existing job for identical `idempotency_key`. |
 | `get_data_source_sync_job` | Read-only | `document.read` | `job_id` | Inspect sync job status, counts (`discovered`, `synced`, `failed`), error message, and timestamps. |
+
+### 1.5 Data Knowledge Base Analytics (2 Tools)
+
+| Tool | Mode | Required Permission | Arguments | Purpose |
+| --- | --- | --- | --- | --- |
+| `list_data_tables` | Read-only | `knowledge_base.read` + `document.read` | `knowledge_base_ids?` (`kind="data"` KBs only), `limit?` (1–100) | List published structured data tables (CSV/XLSX/JSON) with sanitized `safeTableProfile` column schemas, sheets, and row counts. Never returns raw rows. |
+| `query_data_table` | Read-only | `rag.retrieve` + `document.read` | `knowledge_base_id`, `version_id?` or `tables[]` (1–8 aliases), `mode?` (`aggregate`\|`sql`), structured multi-condition `filter` (`AND`/`OR`/`IN`/`between`) or read-only aggregated `sql` (`SELECT`/`WITH`), `minimum_group_size?`, `max_rows?` | Run deterministic privacy-preserving analytics (multi-condition aggregation, multi-table `JOIN`, YoY/MoM window calculations, percentiles) with mandatory K-anonymity group suppression and physical omission of sensitive columns. |
+
+### 1.6 Multimodal Asset Preview, Access & Timecode Search (3 Tools)
+
+| Tool | Mode | Required Permission | Arguments | Purpose |
+| --- | --- | --- | --- | --- |
+| `get_asset_preview` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id?`, `artifact?` (`manifest`\|`cover`\|`preview`\|`sprite_sheet`\|`table_preview`\|`waveform`), `inline_bytes?` | Retrieve live-ACL-protected Layer 2A static asset snapshots and optional Layer 2B proxy metadata for published files (including `external_reference` zero-copy assets) without fetching external Master files. |
+| `search_media_segments` | Read-only | `document.read` | `query`, `knowledge_base_ids?`, `document_id?`, `media_kind?` (`video`\|`audio`), `speaker?`, `start_ms_min?`, `end_ms_max?`, `limit?` (1–50) | Search indexed video/audio transcripts and scene captions within live authorized scope and return exact timecode locators (`start_ms`, `end_ms`, `speaker`, `keyframe_key`) plus ACL-protected preview URLs. |
+| `resolve_asset_access` | Read-only | `document.read` + KB `download_policy` | `knowledge_base_id`, `document_id`, `version_id?`, `ttl_seconds?` (60–900) | Step 2 of atomic two-step retrieval: enforce live ACL and KB `download_policy` and return zero-proxy original access descriptor (`proxy_download` for `managed_blob`, short-lived S3/OSS SigV4 `presigned_url` with HTTP 206 Byte-Range, or `local_mount_uri` for NAS/`dw-edge` assets). |
 
 ---
 
