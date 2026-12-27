@@ -2,6 +2,19 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
+## 1.5.0-beta
+
+- Synchronized plugin package version with DataWork `1.5.0-beta`.
+- Established **Pure-CLI (`dw`)** as a complete standalone mode for shell-capable hosts (Claude Code, Codex, Antigravity, GIAWork, CI/CD) with zero MCP/CLI mixing required, while keeping Streamable HTTP MCP (`/v1/mcp` & `/v1/mcp/agent`) 100% backward-compatible for non-shell chat hosts (`#434`, `#436`).
+- Expanded System MCP (`/v1/mcp`) coverage to **34 tools**, adding `list_data_tables`, `query_data_table` (`#364`), `get_asset_preview` (`#426`), `search_media_segments` (`#426`), and atomic `resolve_asset_access` (`#432`).
+- Added **4 new `dw` CLI modules** (`dw-sources.mjs`, `dw-assets.mjs`, `dw-plugins.mjs`, `dw-faq.mjs`) and extended `dw-files.mjs`/`dw-api.mjs`:
+  - `dw kb create --type custom|data --storage-policy managed|external_synced|external_reference`, `dw kb get|update|delete|settings get|set`
+  - `dw source catalog|list|get|create|update|verify|delete|sync|job|browse|resources|edge-token` (enforcing zero-plaintext `--secret-env`/`--secret-file` credential injection)
+  - `dw asset preview [-o <file>] | access [--ttl] | media` and `dw doc read --timecode <start_ms-end_ms>`
+  - `dw data tables|query` (multi-sheet/multi-table read-only SQL & structured stats)
+  - `dw org list`, redacted `dw model list`, `dw plugin list|get|install|enable|disable|rollback|config|tenant|scope|chart|datadoctor|semantica` (live 3-tier Platform/Enterprise/Member authorization), and `dw faq list|get|add|update|delete`
+- Verified standalone staged distribution package end-to-end across 12 Admin UAT scenarios (`npm run uat:admin-plugin`, 12/12 PASS with zero residue).
+
 ## 1.4.0-beta
 
 - Synchronized plugin package version with DataWork `1.4.0-beta`.

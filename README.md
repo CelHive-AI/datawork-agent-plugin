@@ -6,7 +6,7 @@
 
 内置 5 项场景化专业 Skill、完整 `dw` CLI 与跨平台 MCP 一键接入工具，安全连接 DataWork 知识库。
 
-[![版本](https://img.shields.io/badge/version-1.4.0--beta-orange)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-1.5.0--beta-orange)](CHANGELOG.md)
 [![Agent Plugins](https://img.shields.io/badge/Agent_Plugins-1.0.0-0969da)](plugin.json)
 [![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-1f883d)](#概览两套独立-mcp-端点)
 [![Node.js](https://img.shields.io/badge/Node.js-24.x-339933?logo=nodedotjs&logoColor=white)](docs/dw.md)
@@ -16,16 +16,15 @@
 
 </div>
 
-> **插件状态：** Beta 1.4.0（与 DataWork 主应用同步发版，遵循 Agent Plugins 1.0.0 规范）。支持 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意 Streamable HTTP MCP 客户端。**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**（安装 Skills 后还需添加、信任并启用 MCP 连接器，再完成 OAuth 授权）。
+> **插件状态：** Beta 1.5.0（与 DataWork 主应用同步发版，遵循 Agent Plugins 1.0.0 规范）。支持 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意 Streamable HTTP MCP 客户端。**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**（安装 Skills 后还需添加、信任并启用 MCP 连接器，再完成 OAuth 授权）。
 
 ## 最新更新
 
-**Beta 1.4.0 · 2026 年 12 月**
+**Beta 1.5.0 · 2026 年 12 月**
 
-- **新增第 5 项专业 Skill `datawork-schema-design`（#400）：** 按用户业务场景按需加载档案、公文、合同、财报与工程标准参考（`DCTERMS`、`SKOS`、`RiC-O`、`GB/T 9704`、`DA/T 46`、`FIBO`、`UBL`、`XBRL`、`IEC 61355`、`DITA`），自动生成 `vocab.json`、`profile.json` 与 `.dwmeta.yaml` 并经 `--dry-run` 安全下发，不在存储层写死内置词表。
-- **System MCP（`/v1/mcp`）扩展至 29 个工具（#399、#416、#418）：** 新增虚拟目录树浏览（`browse_knowledge_tree`）、L1 文档大纲与静默解析退化告警（`get_document_outline` 含 `parse_quality`）、受控 L2 切片精读（`read_document_chunks`）、元信息热更新（`update_document_metadata`）、受控归档与四存储物理删除（`delete_document`）及 6 类手动文档关联（`link_file_relation` / `unlink_file_relation`）。
-- **完整 `dw` CLI 文件治理全生命周期（#361、#396–#418）：** 覆盖建库（`dw kb`）、显式版本覆盖上传（`dw file upload --target-document --confirm-new-version`）、目录增量同步与断点续传（`dw ingest --mode sync --confirm-rename --resume`）、防公式注入分页导出（`dw search --all --format csv|jsonl`）、批量路径/标签迁移与一键回滚（`dw doc bulk-metadata --dry-run|--confirm --rollback-file`）、只读固定版本集（`dw set`）、文档画像状态诊断（`dw profile status`）、REST/MCP 双路哈希校验下载（`dw download --via rest|mcp`）以及面向可信内网 HTTP 实例的显式开关 `DATAWORK_ALLOW_INSECURE_HTTP=true`（默认严格要求 HTTPS）。
-- **实例托管分发、校验与回滚（#381）：** 支持通过 `update-plugin.mjs` 检测实例或公开仓更新、校验发布包 SHA-256 与一键回滚。完整版本变更见 [CHANGELOG.md](CHANGELOG.md)，完整命令行参数与示例见 [dw CLI 使用指南](docs/dw.md)。
+- **完整纯 CLI（`dw`）独立模式（#434、#436）：** 具备 Shell 能力的宿主只需配置 `DATAWORK_ORIGIN` 与 `DATAWORK_SYSTEM_TOKEN`（或 `--oauth`），即可无需挂载 MCP Server 一站式完成中台核心管理与数据操作，新增 4 个模块：`dw-sources.mjs`（数据源连接 CRUD/浏览/核验/同步与 Edge Token，严格 `--secret-env`/`--secret-file` 零明文密钥注入）、`dw-assets.mjs`（多模态快照预览、原子按需寻址、时间码检片）、`dw-plugins.mjs`（`dw org list`、脱敏 `dw model list` 与平台+企业两级实时鉴权插件配置控制面）以及 `dw-faq.mjs`（FAQ 全生命周期），并补齐 `dw kb get|update|delete|settings` 与 `--type data`/`--storage-policy` 建库。
+- **System MCP（`/v1/mcp`）扩展至 34 个工具（#364、#426、#432）：** 在 1.4.0-beta 29 个文档治理工具基础上，新增数据知识库只读 SQL/统计工具（`list_data_tables`、`query_data_table`）、多模态资产快照预览（`get_asset_preview`）、音视频时间码检索（`search_media_segments`）与原子化两步按需寻址（`resolve_asset_access`），并支持 `read_document_chunks(timecode_range)` 与库级 `storage_policy` 隔离。
+- **内置 5 项专业 Skill 与实例托管分发（#381、#400）：** 包含 `datawork-schema-design` 按需标准建模 Skill（`DCTERMS`/`SKOS`/`GB/T 9704`/`FIBO`/`XBRL` 等），并通过 `update-plugin.mjs` 支持实例/公开仓更新检测、SHA-256 校验与一键回滚。完整版本变更见 [CHANGELOG.md](CHANGELOG.md)，完整命令行参考见 [dw CLI 使用指南](docs/dw.md)。
 
 ## 内置 Skills 总览（共 5 项）
 
@@ -56,7 +55,7 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 
 | Server 名称 | 端点路径 | 凭证类型 | 权限边界与工具能力 |
 | --- | --- | --- | --- |
-| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **29 个工具**：健康与诊断自检、知识库发现、虚拟目录树与 L1/L2 渐进阅读、混合检索/文件检索/跨文件证据比对、文件关联查询与手动 link/unlink、受下载策略保护的原件获取（`get_document_source`）、元信息热更新、受控归档/物理删除、版本与任务管理、外部数据源同步及可选受控写操作 |
+| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **34 个工具**：健康与诊断自检、知识库发现、虚拟目录树与 L1/L2 渐进阅读、混合检索/文件检索/跨文件证据比对、数据知识库只读 SQL 查询（`list_data_tables`/`query_data_table`）、多模态快照预览/时间码检索/原子按需寻址（`get_asset_preview`/`search_media_segments`/`resolve_asset_access`）、文件关联查询与手动 link/unlink、受下载策略保护的原件获取（`get_document_source`）、元信息热更新、受控归档/物理删除、版本与任务管理、外部数据源同步及可选受控写操作 |
 | `datawork-agent-bot` | `POST /v1/mcp/agent` | 专用 Bot 凭证（`dw_mcp_...`） | 仅限于已发布的 `qa_agent` 业务场景 × 已启用的 `wecom_mcp_server` 连接器 × 绑定知识库交集，提供 **4 个工具**：`ask_agent`、`get_agent_info`、`health_check`、`get_agent_file` |
 
 > **零密钥安全边界**：请始终通过客户端原生密钥管理或环境变量注入 Token。切勿将任何真实 Token 写入本仓库、`mcp.json`、Skill、提示词或 Git 提交历史。
