@@ -250,3 +250,94 @@ test('CLI offline review requires confirmation and has no credential fallback', 
     'check_session_scope_or_target'
   )
 })
+
+test('supports kbType=data CSV snapshot upload with list_data_tables verification and metadata passthrough', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'receipts-data-test-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const dataSpec = {
+    origin,
+    kb: id(99),
+    kbType: 'data',
+    fields: ['ref', 'title'],
+    key: 'ref',
+    visibility: 'kb-members',
+    operation: 'publish',
+    expires: '2099-01-01T00:00:00Z',
+    hierarchyPath: '/tables/intel',
+    tags: ['dept:strategy'],
+    profileOverrides: { department: 'strategy' },
+    externalResourceIdPrefix: 'fm:table',
+    l0Mode: 'rule_only',
+    records: [
+      { ref: 'alpha', title: 'A, Inc.' },
+      { ref: 'beta', title: 'B' }
+    ]
+  }
+  const file = join(dir, 'data-spec.json')
+  await writeFile(file, JSON.stringify(dataSpec))
+  const entries = prepare(dataSpec).entries
+  assert.equal(entries.length, 1)
+  assert.ok(entries[0].name.endsWith('.csv'))
+  assert.ok(entries[0].bytes.includes('"A, Inc."'))
+
+  let capturedUploadParams = null
+  const docs = new Map()
+  const client = {
+    origin,
+    async send() {
+      return { upload_ref: 'stage-1' }
+    },
+    async tool(name, params) {
+      const permissions = ['document.write', 'document.publish']
+      switch (name) {
+        case 'health_check':
+          return { status: 'ok', mode: 'full', capabilities: { ingestion: true }, scope: { write_permissions: permissions } }
+        case 'list_knowledge_bases':
+          return { items: [{ id: dataSpec.kb, status: 'active', type: 'data', capabilities: permissions }] }
+        case 'list_data_tables':
+          return {
+            tables: [...docs.values()]
+              .filter((d) => d.current_version_id)
+              .map((d) => ({
+                knowledge_base_id: dataSpec.kb,
+                document_id: d.document_id,
+                version_id: d.current_version_id,
+                file_name: d.file_name,
+                row_count: 2
+              }))
+          }
+        case 'upload_document': {
+          capturedUploadParams = params
+          const row = {
+            knowledge_base_id: dataSpec.kb,
+            document_id: id(101),
+            version_id: id(102),
+            file_name: entries[0].name,
+            source_hash: entries[0].sha256,
+            job_id: id(103),
+            version_status: 'ready'
+          }
+          docs.set(row.document_id, row)
+          return row
+        }
+        case 'get_document':
+          return docs.get(params.document_id)
+        case 'publish_document_version':
+          docs.get(params.document_id).current_version_id = params.version_id
+          return {}
+        default:
+          throw Error('unexpected tool: ' + name)
+      }
+    }
+  }
+  const plan = await receipts('plan', [file], { dir })
+  await receipts('approve', [file], { dir, key: plan.review, confirm: true, field: ['1'] })
+  const res = await receipts('run', [file], { dir, key: plan.review, confirm: true }, async () => client)
+  assert.equal(res.receipts[0].phase, 'verified')
+  assert.equal(res.receipts[0].table_verified, true)
+  assert.equal(capturedUploadParams.hierarchy_path, '/tables/intel')
+  assert.deepEqual(capturedUploadParams.tags, ['dept:strategy'])
+  assert.deepEqual(capturedUploadParams.profile_overrides, { department: 'strategy' })
+  assert.equal(capturedUploadParams.l0_mode, 'rule_only')
+  assert.ok(capturedUploadParams.external_resource_id.startsWith('fm:table:'))
+})

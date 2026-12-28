@@ -23,22 +23,25 @@ Check the requested action independently. Stop before staging bytes or invoking 
 - If `scope.write_permissions` is present, require the corresponding grant before proceeding (`knowledge_base.create`, `document.write`, or `document.publish`). Check target organization and library scope separately. Older servers may omit both diagnostic fields. Use capability booleans and library metadata, never infer grants from `permissions_count` or `mode=full`.
 - Report disabled deployment flags to the operator and missing grants to the account administrator. For stalled jobs check the `rag-api` profile and provision/ingestion workers. Do not change deployment settings or reauthorize to resolve a disabled flag.
 
-## Step 2 — Discover & Select Target Knowledge Base
+## Step 2 — Discover & Select Target Knowledge Base (Demand-Driven)
 
 1. Call `list_knowledge_bases(status="active")` (follow `next_cursor` if paginated).
-2. Filter to ordinary document libraries ONLY: `type` = `default` or `custom`. **Exclude** `faq` and `data` libraries for document uploads.
-3. Match the user's requested library by `name`, `description`, and `organization_id`:
-   - If one unambiguous document KB matches, use its `knowledge_base_id`.
-   - If multiple plausible document KBs exist, list their names, descriptions, and `organization_id`s and confirm with the user before uploading.
-   - If the list has **no suitable document KB** (empty or user asks for a new library), proceed to Step 3.
+2. Choose the target library type according to the user's or collector administrator's stated business need, department scope, and read/write permissions — never hardcode a single library type:
+   - **Document libraries (`type` = `default` or `custom`)**: for narrative documents, intelligence cards, PDFs/Office files, full-text RAG (`retrieve`), and structured file listings (`retrieve_files`).
+   - **Data-table libraries (`type` = `data`)**: for flattened CSV/XLSX/JSON table snapshots intended for privacy-preserving aggregation and multi-table SQL JOINs (`list_data_tables` / `query_data_table`). Never upload unstructured PDFs into `data` libraries or attempt `retrieve` on them; verify published table snapshots with `list_data_tables`.
+   - Exclude `faq` libraries for general document or table uploads.
+3. Match the user's requested library by `name`, `description`, `type`, and `organization_id`:
+   - If one unambiguous matching KB exists, use its `knowledge_base_id`.
+   - If multiple plausible KBs exist, list their names, types, descriptions, and `organization_id`s and confirm with the user before uploading.
+   - If the list has **no suitable KB** (empty or user asks for a new library), proceed to Step 3 and decide `type="custom"` vs `type="data"` from the user's requirements, department ownership, and access policy.
 
 ## Step 3 — Create a Knowledge Base When Empty or Requested
 
 1. Verify `health_check.capabilities.provision === true`.
-2. Determine `organization_id`:
-   - Reuse the user's authorized `organization_id` seen in `list_knowledge_bases`, or ask the user which organization should own the new library (never guess an arbitrary organization ID).
+2. Determine `organization_id` and `type` (`"custom"` for document/RAG libraries, `"data"` for structured table libraries):
+   - Reuse the user's authorized `organization_id` seen in `list_knowledge_bases`, or ask the user which organization/department should own the new library (never guess an arbitrary organization ID).
 3. Call `create_knowledge_base`:
-   - Arguments: `{ organization_id, name, description? }`
+   - Arguments: `{ organization_id, name, type?: "custom" | "data", description?, storage_policy? }`
    - Same `(organization_id, trimmed name, description)` replays the original job; mismatched description returns a conflict.
 4. Poll `get_job(job_id)` until `status === "succeeded"` (or terminal failure).
 5. Re-call `list_knowledge_bases` to confirm the newly provisioned `knowledge_base_id` is visible in live scope before uploading.

@@ -15,25 +15,50 @@ const valid = (x) => typeof x === 'string' && uuid.test(x)
 const matchHash = (row, item) => row.source_hash?.replace(/^sha256:/, '') === item.sha256
 const fresh = (s) => Date.parse(s.expires) > Date.now()
 
+const csvCell = (v) => {
+  const s = v === null || v === undefined ? '' : String(v)
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+const toCsv = (fields, rows) =>
+  [fields.map(csvCell).join(','), ...rows.map((r) => fields.map((k) => csvCell(r[k])).join(','))].join('\n') + '\n'
+
+const ALLOWED_SPEC_KEYS = new Set([
+  'origin',
+  'kb',
+  'kbType',
+  'fields',
+  'key',
+  'visibility',
+  'operation',
+  'expires',
+  'records',
+  'revisions',
+  'hierarchyPath',
+  'tags',
+  'profileOverrides',
+  'externalResourceIdPrefix',
+  'l0Mode'
+])
+
 export function prepare(spec) {
-  const { origin, kb, fields, key, visibility, operation, expires, records } = spec
-  if (
-    Object.keys(spec).some(
-      (k) =>
-        ![
-          'origin',
-          'kb',
-          'fields',
-          'key',
-          'visibility',
-          'operation',
-          'expires',
-          'records',
-          'revisions'
-        ].includes(k)
-    )
-  )
-    throw Error('Unknown scope field')
+  const {
+    origin,
+    kb,
+    kbType,
+    fields,
+    key,
+    visibility,
+    operation,
+    expires,
+    records,
+    hierarchyPath,
+    tags,
+    profileOverrides,
+    externalResourceIdPrefix,
+    l0Mode
+  } = spec
+  if (Object.keys(spec).some((k) => !ALLOWED_SPEC_KEYS.has(k))) throw Error('Unknown scope field')
   if (
     !valid(kb) ||
     !/^https?:\/\//.test(origin) ||
@@ -49,17 +74,76 @@ export function prepare(spec) {
     records.length > 100
   )
     throw Error('Check origin, target, fields, key, expiry, operation and batch size')
+  if (kbType !== undefined && !['custom', 'default', 'data'].includes(kbType))
+    throw Error('Unsupported kbType; expected custom, default or data')
+  if (hierarchyPath !== undefined && (typeof hierarchyPath !== 'string' || !hierarchyPath.startsWith('/') || hierarchyPath.includes('..')))
+    throw Error('hierarchyPath must start with / and not traverse')
+  if (tags !== undefined && (!Array.isArray(tags) || !tags.every((t) => typeof t === 'string' && t.trim())))
+    throw Error('tags must be an array of non-empty strings')
+  if (
+    profileOverrides !== undefined &&
+    (!profileOverrides || typeof profileOverrides !== 'object' || Array.isArray(profileOverrides))
+  )
+    throw Error('profileOverrides must be an object')
+  if (externalResourceIdPrefix !== undefined && (typeof externalResourceIdPrefix !== 'string' || !externalResourceIdPrefix.trim()))
+    throw Error('externalResourceIdPrefix must be a non-empty string')
+  if (l0Mode !== undefined && !['auto', 'rule_only', 'force_llm'].includes(l0Mode))
+    throw Error('Unsupported l0Mode')
+
   const rows = selectRecords(records, { fields, key, confirm: true })
-  const target = { origin, kb, visibility, operation, fields, key, expires }
-  const entries = rows.map((row, i) => {
-    const bytes = fields.map((k) => k + ' | ' + JSON.stringify(row[k])).join('\n') + '\n'
-    if (/\bdw_(?:sys|oat)_|-----BEGIN .*PRIVATE KEY|\bBearer\s+\S+/i.test(bytes))
-      throw Error('Remove credential-like values')
-    const sha256 = sha(bytes)
-    const id = hash([origin, kb, key, row[key]])
-    const name = 'record-' + id + '.txt'
-    return { id, name, index: i + 1, sha256, bytes, query: String(row[key]).slice(0, 200) }
-  })
+  const target = {
+    origin,
+    kb,
+    visibility,
+    operation,
+    fields,
+    key,
+    expires,
+    ...(kbType !== undefined ? { kbType } : {}),
+    ...(hierarchyPath !== undefined ? { hierarchyPath } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+    ...(profileOverrides !== undefined ? { profileOverrides } : {}),
+    ...(externalResourceIdPrefix !== undefined ? { externalResourceIdPrefix } : {}),
+    ...(l0Mode !== undefined ? { l0Mode } : {})
+  }
+  const secretRe = /\bdw_(?:sys|oat)_|-----BEGIN .*PRIVATE KEY|\bBearer\s+\S+/i
+  const entries =
+    kbType === 'data'
+      ? (() => {
+          const bytes = toCsv(fields, rows)
+          if (secretRe.test(bytes)) throw Error('Remove credential-like values')
+          const sha256 = sha(bytes)
+          const id = hash([origin, kb, 'data-table', fields, key])
+          const name = 'table-' + id.slice(0, 16) + '.csv'
+          return [
+            {
+              id,
+              name,
+              index: 1,
+              sha256,
+              bytes,
+              rowCount: rows.length,
+              query: name,
+              ...(externalResourceIdPrefix ? { external_resource_id: `${externalResourceIdPrefix}:${id.slice(0, 16)}` } : {})
+            }
+          ]
+        })()
+      : rows.map((row, i) => {
+          const bytes = fields.map((k) => k + ' | ' + JSON.stringify(row[k])).join('\n') + '\n'
+          if (secretRe.test(bytes)) throw Error('Remove credential-like values')
+          const sha256 = sha(bytes)
+          const id = hash([origin, kb, key, row[key]])
+          const name = 'record-' + id + '.txt'
+          return {
+            id,
+            name,
+            index: i + 1,
+            sha256,
+            bytes,
+            query: String(row[key]).slice(0, 200),
+            ...(externalResourceIdPrefix ? { external_resource_id: `${externalResourceIdPrefix}:${id.slice(0, 16)}` } : {})
+          }
+        })
   const items = entries.map(({ id, name, index, sha256 }) => ({ id, name, index, sha256 }))
   return { target, items, entries, review: hash([target, items]) }
 }
@@ -79,10 +163,11 @@ async function preflight(client, target) {
     throw Error('permissions')
   const { items } = await handleKbCommand(client, 'list', [], {})
   const kb = items.find((x) => (x.id ?? x.knowledge_base_id) === target.kb)
+  const allowedTypes = target.kbType === 'data' ? ['data'] : ['custom', 'default']
   if (
     !kb ||
     kb.status !== 'active' ||
-    !['custom', 'default'].includes(kb.type) ||
+    !allowedTypes.includes(kb.type) ||
     !Array.isArray(kb.capabilities) ||
     !required.every((p) => kb.capabilities.includes(p))
   )
@@ -116,7 +201,17 @@ async function processItem(client, target, item, r, save) {
     if (!fresh(target)) throw Error('expired')
     if (r.decision !== 'approved') throw Error('approval')
   }
+  const isDataKb = target.kbType === 'data'
   const lookup = async () => {
+    if (isDataKb) {
+      const page = await client.tool('list_data_tables', { knowledge_base_ids, limit: 50 })
+      const tables = page.tables ?? page.items ?? []
+      const found = tables.filter(
+        (t) => (t.file_name ?? t.name) === item.name && (!t.knowledge_base_id || t.knowledge_base_id === target.kb)
+      )
+      if (found.length > 1) throw Error('conflict')
+      return found[0]
+    }
     const page = await client.tool('retrieve_files', { knowledge_base_ids, query: item.name, limit: 100 })
     const found = page.files.filter((f) => f.file_name === item.name)
     if (
@@ -157,6 +252,11 @@ async function processItem(client, target, item, r, save) {
         knowledge_base_id,
         upload_ref: r.upload_ref,
         idempotency_key: 'rec-' + hash([item.id, item.sha256, r.expected]),
+        ...(target.hierarchyPath ? { hierarchy_path: target.hierarchyPath } : {}),
+        ...(target.tags?.length ? { tags: target.tags } : {}),
+        ...(target.profileOverrides ? { profile_overrides: target.profileOverrides } : {}),
+        ...(item.external_resource_id ? { external_resource_id: item.external_resource_id } : {}),
+        ...(target.l0Mode ? { l0_mode: target.l0Mode } : {}),
         ...(prior ? { target_document_id: prior.document_id, confirm_new_version: true } : {})
       })
       if (
@@ -212,6 +312,16 @@ async function processItem(client, target, item, r, save) {
   }
   const check = await client.tool('get_document', doc)
   if (check.current_version_id !== version_id) throw Error('readback')
+  if (isDataKb) {
+    const tbl = await lookup()
+    const tblVersion = tbl?.version_id
+    const rowCount = tbl?.row_count ?? tbl?.safeTableProfile?.row_count
+    if (!tbl || tblVersion !== version_id || (rowCount !== undefined && rowCount !== item.rowCount))
+      throw Error('readback')
+    r.phase = 'verified'
+    r.table_verified = true
+    return
+  }
   const file = await lookup()
   if (file?.version_id !== version_id || file.document_id !== document_id || !matchHash(file, item))
     throw Error('readback')
