@@ -69,7 +69,7 @@ dw file stage <file> --kb <uuid>
 dw file upload <file...> --kb <uuid> [--via mcp|direct] [--path /dir] [--tag key=value]
   [--field key=value] [--description <text>] [--pipeline <id>] [--doc-type <type>]
   [--l0-mode auto|rule_only|force_llm] [--target-document <uuid>] [--confirm-new-version]
-  [--idempotency-key <key>] [--wait] [--publish --confirm --reason <text>]
+  [--idempotency-key <key>] [--wait] [--wait-timeout <sec>] [--publish --confirm --reason <text>]
 dw ingest <dir> --kb <uuid> [--mount-path /prefix] [--tag key=value] [--description text]
   [--mode once|sync] [--pipeline <id>] [--concurrency 1..16] [--resume] [--adopt-root]
   [--confirm-rename old/path=>new/path] [--dry-run]
@@ -107,7 +107,7 @@ dw tree|search|retrieve [query] [--kb <uuid>] [--path /prefix] [--tag key=value]
   [--filter field:operator:value] [--limit 1..100] [--cursor <token>] [--all]
   [--include-field <key>] [--format json|jsonl|csv] [-o <path>]
   [--explain] [--document <uuid>]
-Global flags: --profile <name> --json --oauth
+Global flags: --profile <name> --json --oauth --wait-timeout <sec> (default 600, or DATAWORK_WAIT_TIMEOUT_SECONDS)
 Use DATAWORK_ORIGIN and DATAWORK_SYSTEM_TOKEN. No token is written to disk.`
 
 function condition(input) {
@@ -148,7 +148,7 @@ async function main() {
     'label-verify', 'faq-quality-eval', 'policy-version', 'allowed-models', 'default-model', 'fallback-model',
     'intent-model', 'allow-fallback', 'download-policy', 'auto-publish', 'wait-for-annotation',
     'vlm-recognition', 'vlm-annotation', 'auto-annotation', 'notes-extraction', 'structured-extraction',
-    'prefix', 'space', 'parent', 'question', 'answer', 'action'
+    'prefix', 'space', 'parent', 'question', 'answer', 'action', 'wait-timeout'
   ]
   const booleans = [
     'oauth', 'help', 'json', 'dry-run', 'resume', 'watch', 'failed-only', 'ready-only',

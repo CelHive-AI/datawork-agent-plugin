@@ -53,7 +53,19 @@ async function openRegularFile(filePath) {
   return { full: real, name: basename(real), size: info.size, blob: await openAsBlob(real) }
 }
 
-export async function waitForJob(client, jobId, { intervalMs = 2000, timeoutMs = 240_000, via = 'mcp' } = {}) {
+export const DEFAULT_WAIT_TIMEOUT_MS = 600_000
+
+export function resolveWaitTimeoutMs(options = {}, env = process.env) {
+  const raw = options['wait-timeout'] ?? env.DATAWORK_WAIT_TIMEOUT_SECONDS
+  if (raw === undefined || String(raw).trim() === '') return DEFAULT_WAIT_TIMEOUT_MS
+  const seconds = Number(String(raw).trim())
+  if (!Number.isInteger(seconds) || seconds < 10 || seconds > 3600) {
+    throw Error('--wait-timeout (or DATAWORK_WAIT_TIMEOUT_SECONDS) must be an integer number of seconds between 10 and 3600')
+  }
+  return seconds * 1000
+}
+
+export async function waitForJob(client, jobId, { intervalMs = 2000, timeoutMs = DEFAULT_WAIT_TIMEOUT_MS, via = 'mcp' } = {}) {
   requireUuid(jobId, 'job_id')
   const deadline = Date.now() + timeoutMs
   while (true) {
@@ -61,7 +73,9 @@ export async function waitForJob(client, jobId, { intervalMs = 2000, timeoutMs =
       ? await client.get(`jobs/${jobId}`)
       : await client.tool('get_job', { job_id: jobId })
     if (!['queued', 'running'].includes(job.status)) return job
-    if (Date.now() >= deadline) throw Error(`Timed out waiting for job ${jobId} (status=${job.status})`)
+    if (Date.now() >= deadline) {
+      throw Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for job ${jobId} (status=${job.status}); retry with --wait-timeout <seconds>`)
+    }
     await sleep(intervalMs)
   }
 }
@@ -143,7 +157,7 @@ export async function handleKbCommand(client, sub, args, options) {
       ? await client.send('knowledge-bases', payload)
       : await client.tool('create_knowledge_base', payload)
     if (!options.watch || !created.job_id) return created
-    const job = await waitForJob(client, created.job_id, { via })
+    const job = await waitForJob(client, created.job_id, { via, timeoutMs: resolveWaitTimeoutMs(options) })
     return { ...created, job }
   }
   if (sub === 'update') {
@@ -204,7 +218,9 @@ export async function handleJobCommand(client, sub, args, options) {
   const [jobId] = args
   requireUuid(jobId, 'job_id')
   if (sub === 'status') {
-    return options.watch ? waitForJob(client, jobId) : client.tool('get_job', { job_id: jobId })
+    return options.watch
+      ? waitForJob(client, jobId, { timeoutMs: resolveWaitTimeoutMs(options) })
+      : client.tool('get_job', { job_id: jobId })
   }
   if (sub === 'retry') return client.tool('retry_job', { job_id: jobId })
   if (sub === 'cancel') return client.tool('cancel_job', { job_id: jobId })
@@ -214,13 +230,16 @@ export async function handleJobCommand(client, sub, args, options) {
 export async function handleRemoteBatch(client, kb, batchId, options) {
   requireUuid(kb, 'knowledge_base_id')
   requireUuid(batchId, 'batch_id')
-  const deadline = Date.now() + 240_000
+  const timeoutMs = resolveWaitTimeoutMs(options)
+  const deadline = Date.now() + timeoutMs
   while (true) {
     const result = await client.tool('get_ingestion_batch', { knowledge_base_id: kb, batch_id: batchId })
     const items = result.batch?.items ?? []
     const active = items.some((item) => ['queued', 'running'].includes(item.status))
     if (!options.watch || !active) return result
-    if (Date.now() >= deadline) throw Error(`Timed out waiting for batch ${batchId}`)
+    if (Date.now() >= deadline) {
+      throw Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for batch ${batchId}; retry with --wait-timeout <seconds>`)
+    }
     await sleep(2000)
   }
 }
@@ -331,7 +350,7 @@ export async function handleFileCommand(client, sub, args, options) {
   }
   const accepted = await client.tool('upload_documents_batch', { knowledge_base_id: kb, items })
   if (!options.wait && !options.publish) return accepted
-  const waited = await handleRemoteBatch(client, kb, accepted.batch_id, { watch: true })
+  const waited = await handleRemoteBatch(client, kb, accepted.batch_id, { ...options, watch: true })
   const published = []
   if (options.publish) {
     for (const item of waited.batch?.items ?? []) {
@@ -356,7 +375,7 @@ export async function handleFileCommand(client, sub, args, options) {
 
 async function finalizeUpload(client, kb, uploaded, options) {
   if (!options.wait && !options.publish) return uploaded
-  const job = uploaded.job_id ? await waitForJob(client, uploaded.job_id) : null
+  const job = uploaded.job_id ? await waitForJob(client, uploaded.job_id, { timeoutMs: resolveWaitTimeoutMs(options) }) : null
   if (!options.publish) return { ...uploaded, job }
   const isReady =
     job?.version_status === 'ready' ||
@@ -482,7 +501,7 @@ export async function handleDocCommand(client, sub, args, options) {
       idempotency_key: options['idempotency-key'] ?? `dw-reprocess-${randomUUID()}`
     })
     if (!options.watch || !reprocessed.job_id) return reprocessed
-    const job = await waitForJob(client, reprocessed.job_id)
+    const job = await waitForJob(client, reprocessed.job_id, { timeoutMs: resolveWaitTimeoutMs(options) })
     return { ...reprocessed, job }
   }
   if (sub === 'archive' || sub === 'delete') {
