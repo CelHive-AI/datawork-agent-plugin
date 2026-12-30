@@ -2,6 +2,16 @@
 
 Versions of `datawork-agent` are synchronized directly with the DataWork (`baselineRAG`) application release version.
 
+## 1.5.0
+
+- Synchronized plugin package version with DataWork `1.5.0` GA.
+- Added the 6th bundled Skill `datawork-async-catalog` (single shared Skill used by both external Agents and the DataWork server worker for manual Web UI uploads) and updated `datawork-schema-design` for two-level KB-isolated SKOS vocabularies (`#451`, `#452`, `#453`).
+- Added `dw-catalog.mjs` and expanded System MCP with 8 new cataloging, exemplar-retrieval, and HITL governance tools (`apply_catalog_suggestion`, `rollback_catalog_suggestion`, `list_catalog_review_queue`, `resolve_catalog_review`, `list_pending_catalog_files`, `find_catalog_exemplars`, `list_duplicate_candidates`, `resolve_duplicate_candidate`) (`#451`–`#454`):
+  - `dw catalog policy|pending|exemplars|apply|review [--interactive]|approve [--learn-alias]|reject|rollback`
+  - `dw vocab export|apply|bind|unbind|clone|confirm|resolve-oov`
+  - `dw doc duplicates [--scan] [--threshold 0.3..1] [--interactive]` & `dw doc duplicate-resolve --decision confirm|dismiss [--link-kind supersedes|revision|supplement|related]`
+- Raised `dw file upload --wait` default timeout to `600s` with `--wait-timeout <sec>` / `DATAWORK_WAIT_TIMEOUT_SECONDS` (`#447`, `#448`).
+
 ## 1.5.0-beta
 
 - Synchronized plugin package version with DataWork `1.5.0-beta`.

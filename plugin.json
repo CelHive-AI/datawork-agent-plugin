@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "datawork-agent",
-  "version": "1.5.0-beta",
+  "version": "1.5.0",
   "description": "Connect Agent Plugin hosts to DataWork System MCP and Agent Bot MCP with 5 reusable Skills covering zero-friction auth setup, knowledge-base upload/publishing, grounded knowledge Q&A & evidence retrieval, file/tag search, and standards-based document taxonomy & field schema design."
 }

@@ -6,7 +6,7 @@
 
 内置 5 项场景化专业 Skill、完整 `dw` CLI 与跨平台 MCP 一键接入工具，安全连接 DataWork 知识库。
 
-[![版本](https://img.shields.io/badge/version-1.5.0--beta-orange)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-1.5.0-orange)](CHANGELOG.md)
 [![Agent Plugins](https://img.shields.io/badge/Agent_Plugins-1.0.0-0969da)](plugin.json)
 [![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-1f883d)](#概览两套独立-mcp-端点)
 [![Node.js](https://img.shields.io/badge/Node.js-24.x-339933?logo=nodedotjs&logoColor=white)](docs/dw.md)
@@ -16,11 +16,11 @@
 
 </div>
 
-> **插件状态：** Beta 1.5.0（与 DataWork 主应用同步发版，遵循 Agent Plugins 1.0.0 规范）。支持 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意 Streamable HTTP MCP 客户端。**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**（安装 Skills 后还需添加、信任并启用 MCP 连接器，再完成 OAuth 授权）。
+> **插件状态：** v1.5.0（与 DataWork 主应用同步发版，遵循 Agent Plugins 1.0.0 规范）。支持 **Codex CLI**、**Antigravity CLI (`agy`)**、**Claude Code**、**Cursor**、**WorkBuddy**、**Qoder** 及任意 Streamable HTTP MCP 客户端。**WorkBuddy 用户请先看[独立接入步骤](#23-workbuddy)**（安装 Skills 后还需添加、信任并启用 MCP 连接器，再完成 OAuth 授权）。
 
 ## 最新更新
 
-**Beta 1.5.0 · 2026 年 12 月**
+**v1.5.0 · 2026 年 12 月**
 
 - **完整纯 CLI（`dw`）独立模式（#434、#436）：** 具备 Shell 能力的宿主只需配置 `DATAWORK_ORIGIN` 与 `DATAWORK_SYSTEM_TOKEN`（或 `--oauth`），即可无需挂载 MCP Server 一站式完成中台核心管理与数据操作，新增 4 个模块：`dw-sources.mjs`（数据源连接 CRUD/浏览/核验/同步与 Edge Token，严格 `--secret-env`/`--secret-file` 零明文密钥注入）、`dw-assets.mjs`（多模态快照预览、原子按需寻址、时间码检片）、`dw-plugins.mjs`（`dw org list`、脱敏 `dw model list` 与平台+企业两级实时鉴权插件配置控制面）以及 `dw-faq.mjs`（FAQ 全生命周期），并补齐 `dw kb get|update|delete|settings` 与 `--type data`/`--storage-policy` 建库。
 - **System MCP（`/v1/mcp`）扩展至 34 个工具（#364、#426、#432）：** 在 1.4.0-beta 29 个文档治理工具基础上，新增数据知识库只读 SQL/统计工具（`list_data_tables`、`query_data_table`）、多模态资产快照预览（`get_asset_preview`）、音视频时间码检索（`search_media_segments`）与原子化两步按需寻址（`resolve_asset_access`），并支持 `read_document_chunks(timecode_range)` 与库级 `storage_policy` 隔离。
