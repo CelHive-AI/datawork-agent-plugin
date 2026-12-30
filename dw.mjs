@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 import { dataworkClient } from './dw-api.mjs'
 import { handleAssetCommand } from './dw-assets.mjs'
+import { handleCatalogCommand, handleVocabCommand } from './dw-catalog.mjs'
 import { handleFaqCommand } from './dw-faq.mjs'
 import {
   downloadViaMcp,
@@ -84,6 +85,8 @@ dw doc read <kb-uuid> <doc-uuid> <ver-uuid> (--section <id>|--pages <a-b>|--slid
 dw doc relations <kb-uuid> <doc-uuid> [--version <ver-uuid>] [--relation-type <type>] [--limit <n>]
 dw doc link <kb-uuid> <doc-uuid> <target-doc-uuid> [--kind related|reference|supersedes|revision|supplement|renewal|derived_from|approved_by] [--version <ver-uuid>] [--target-version <ver-uuid>] [--note <text>]
 dw doc unlink <kb-uuid> <doc-uuid> <relation-uuid> [--version <ver-uuid>]
+dw doc duplicates <kb-uuid> [--doc <doc-uuid>] [--status pending_review|confirmed_duplicate|dismissed|all] [--limit 1..100] [--interactive]
+dw doc duplicate-resolve <kb-uuid> <candidate-id> --decision confirm|dismiss [--link-kind supersedes|revision|supplement|related] [--note <text>] (--dry-run|--confirm)
 dw doc metadata <kb-uuid> <doc-uuid> [--version <ver-uuid>] [--path /dir] [--tag key=value] [--field key=value] [--description <text>] [--trigger-llm-l0]
 dw doc bulk-metadata --kb <uuid> [--from-path /old] [--to-path /new] [--match-tag k=v] [--add-tag k=v] [--remove-tag k=v] [--replace-tag old=v=>new=v] [--field k=v] [--rollback-file plan.json] (--dry-run|--confirm)
 dw doc publish|rollback <kb-uuid> <doc-uuid> <ver-uuid> --confirm --reason <text> [--expected-current <ver-uuid|none>]
@@ -95,8 +98,22 @@ dw set get <set-uuid>
 dw set delete <set-uuid> --confirm
 dw data tables [--kb <uuid>] [--limit 1..100]
 dw data query --kb <uuid> (--version <uuid> | --table alias=uuid [--table alias=uuid...]) [--sheet <name>] [--sql "<SELECT ...>"] [--operation metric|group|ratio|correlation] [--aggregation count|sum|average|median|p25|p75|p90] [--group-by <col>] [--value-key <col>] [--filter <json>] [--max-rows <n>]
-dw vocab|profile export --kb <uuid> [-o config.json]
-dw vocab|profile apply --kb <uuid> -f config.json [--dry-run]
+dw catalog policy <kb-uuid> [--virtual-path-policy auto_organize|mirror_source_then_inbox|suggest_only] [--title-policy opaque_only|skill_normalize|suggest_only|preserve_original] [--catalog-auto true|false] [--enforce-quality-gate true|false] [--confidence-threshold 0..1] [--daily-limit <n>] [--dry-run]
+dw catalog pending <kb-uuid> [--source <web|cli|mcp|nas_edge>] [--limit 1..100]
+dw catalog exemplars <kb-uuid> [--query <text>] [--name <file-name>] [--path <orig-path>] [--doc <exclude-doc-uuid>] [--limit 1..20]
+dw catalog apply <kb-uuid> <doc-uuid> (-f suggestion.json | [--path /dir] [--title <text>] [--tag k=v] [--field k=v] [--confidence 0..1] [--tier envelope|outline|content] [--summary <text>]) [--dry-run]
+dw catalog review <kb-uuid> [--limit 1..200] [--interactive]
+dw catalog approve <kb-uuid> <doc-uuid> [--path /dir] [--title <text>] [--learn-alias vocab:term:raw] (--dry-run|--confirm)
+dw catalog reject <kb-uuid> <doc-uuid> (--dry-run|--confirm)
+dw catalog rollback <kb-uuid> <doc-uuid> [--expected-revision <uuid>] (--dry-run|--confirm)
+dw vocab export --kb <uuid> [--scope all|knowledge_base|organization] [-o vocab.json]
+dw vocab apply --kb <uuid> -f vocab.json [--scope knowledge_base|organization] [--dry-run]
+dw vocab bind|unbind <vocab-uuid> --kb <uuid> [--dry-run]
+dw vocab clone <source-vocab-uuid> --kb <uuid> [--code <code>] [--name <name>] [--dry-run]
+dw vocab confirm <vocab-uuid> --kb <uuid> [--scope knowledge_base|organization] [--strict-mode true|false] (--dry-run|--confirm)
+dw vocab resolve-oov <vocab-uuid> --kb <uuid> --raw <text> --action promote|alias|reject [--target-term <term-uuid>] [--scope-note <text>] [--scope knowledge_base|organization] (--dry-run|--confirm)
+dw profile export --kb <uuid> [-o config.json]
+dw profile apply --kb <uuid> -f config.json [--dry-run]
 dw profile backfill --kb <uuid> --document-id <uuid> [--document-id <uuid>] [--retry] [--dry-run]
 dw profile status --kb <uuid> --document-id <uuid> [--document-id <uuid>]
 dw pipeline export --kb <uuid> [-o config.json]
@@ -148,12 +165,17 @@ async function main() {
     'label-verify', 'faq-quality-eval', 'policy-version', 'allowed-models', 'default-model', 'fallback-model',
     'intent-model', 'allow-fallback', 'download-policy', 'auto-publish', 'wait-for-annotation',
     'vlm-recognition', 'vlm-annotation', 'auto-annotation', 'notes-extraction', 'structured-extraction',
-    'prefix', 'space', 'parent', 'question', 'answer', 'action', 'wait-timeout'
+    'prefix', 'space', 'parent', 'question', 'answer', 'action', 'wait-timeout',
+    'virtual-path-policy', 'title-policy', 'enforce-quality-gate', 'catalog-auto',
+    'confidence-threshold', 'daily-limit', 'title', 'confidence', 'tier', 'summary',
+    'expected-revision', 'code', 'strict-mode', 'raw', 'target-term', 'scope-note',
+    'decision', 'link-kind', 'source'
   ]
   const booleans = [
     'oauth', 'help', 'json', 'dry-run', 'resume', 'watch', 'failed-only', 'ready-only',
     'confirm', 'explain', 'retry', 'all', 'adopt-root', 'include-fields', 'wait',
-    'publish', 'confirm-new-version', 'trigger-llm-l0', 'confirm-historical', 'fold-others', 'probe'
+    'publish', 'confirm-new-version', 'trigger-llm-l0', 'confirm-historical', 'fold-others', 'probe',
+    'interactive'
   ]
   const {
     positionals: [command, sub, ...rest],
@@ -182,6 +204,7 @@ async function main() {
       'add-tag': { type: 'string', multiple: true },
       'remove-tag': { type: 'string', multiple: true },
       'replace-tag': { type: 'string', multiple: true },
+      'learn-alias': { type: 'string', multiple: true },
       'rollback-file': { type: 'string' },
       query: { type: 'string' },
       path: { type: 'string' },
@@ -190,7 +213,7 @@ async function main() {
     }
   })
   if (!command || options.help || command === 'help') return console.log(help)
-  const multiArgCommands = new Set(['kb', 'source', 'asset', 'plugin', 'org', 'model', 'faq', 'file', 'doc', 'job', 'batch', 'download', 'set', 'data'])
+  const multiArgCommands = new Set(['kb', 'source', 'asset', 'plugin', 'org', 'model', 'faq', 'file', 'doc', 'job', 'batch', 'download', 'set', 'data', 'catalog', 'vocab'])
   if (rest.length && !multiArgCommands.has(command))
     throw Error('Unexpected arguments. Quote multi-word queries.')
   if (command === 'ingest' && options['confirm-rename']?.some((value) => !value.includes('=>')))
@@ -210,6 +233,8 @@ async function main() {
   if (command === 'doc') return print(await handleDocCommand(client, sub, rest, options))
   if (command === 'set') return print(await handleSetCommand(client, sub, rest, options))
   if (command === 'data') return print(await handleDataCommand(client, sub, rest, options))
+  if (command === 'catalog') return print(await handleCatalogCommand(client, sub, rest, options))
+  if (command === 'vocab') return print(await handleVocabCommand(client, sub, rest, options))
   if (command === 'job') return print(await handleJobCommand(client, sub, rest, options))
   if (command === 'evidence') return print(await handleEvidenceCommand(client, sub, options))
   if (command === 'ingest') {
@@ -222,7 +247,7 @@ async function main() {
     if (rest.length > 1) throw Error('Unexpected arguments for dw batch')
     return print(await batch(client, sub, rest[0], options, print))
   }
-  if (['vocab', 'profile', 'pipeline'].includes(command)) {
+  if (['profile', 'pipeline'].includes(command)) {
     const url = kbPath(options.kb) + '/configuration'
     if (command === 'profile' && (sub === 'backfill' || sub === 'status')) {
       const document_ids = options['document-id'] ?? []

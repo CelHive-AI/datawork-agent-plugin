@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { kbPath, uuid } from './dw-ingest.mjs'
 import { directoryPath } from './dw-manifest.mjs'
 import { collectSearchPages } from './dw-search.mjs'
+import { handleDuplicateResolveCommand, handleDuplicatesCommand } from './dw-catalog.mjs'
 
 function requireUuid(value, label) {
   if (!value || !uuid.test(value)) throw Error(`A valid ${label} UUID is required`)
@@ -402,6 +403,12 @@ export async function handleDocCommand(client, sub, args, options) {
   if (sub === 'bulk-metadata') {
     return handleBulkMetadataCommand(client, options)
   }
+  if (sub === 'duplicates') {
+    return handleDuplicatesCommand(client, args[0], options)
+  }
+  if (sub === 'duplicate-resolve') {
+    return handleDuplicateResolveCommand(client, args[0], args[1], options)
+  }
   const [kb, docId, verArg] = args
   requireUuid(kb, 'knowledge_base_id')
   requireUuid(docId, 'document_id')
@@ -523,7 +530,7 @@ export async function handleDocCommand(client, sub, args, options) {
       ...(options['operation-id'] ? { operation_id: requireUuid(options['operation-id'], '--operation-id') } : {})
     })
   }
-  throw Error('Use dw doc get|versions|outline|read|relations|link|unlink|metadata|bulk-metadata|publish|rollback|reprocess|archive|delete')
+  throw Error('Use dw doc get|versions|outline|read|relations|link|unlink|duplicates|duplicate-resolve|metadata|bulk-metadata|publish|rollback|reprocess|archive|delete')
 }
 
 function normalizeTagPair(raw, flagName) {

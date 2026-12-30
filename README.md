@@ -414,7 +414,7 @@ curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
 | 创建知识库 | `RAG_PROVISION_ENABLED` | `knowledge_base.create`，目标组织可管理 |
 | 暂存本地文件，取得 `upload_ref` | `RAG_TRUSTED_API_ENABLED`、`RAG_INGESTION_ENABLED` | `document.write`，目标库可写 |
 | MCP 单文件入库（如 PDF、DOCX） | `RAG_INGESTION_ENABLED` | `document.write` |
-| MCP 批量入库，或单个 XLSX、HTML、HTM、JSON、JSONL | 入库开关加 `RAG_FILE_INGEST_EXPANSION_ENABLED`、`RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` | `document.write` |
+| MCP 批量入库，或单个 XLSX、HTML、HTM、JSON、JSONL | 入库开关（`RAG_FILE_INGEST_EXPANSION_ENABLED` 与 `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` 自 Pre-GA 起**默认开启**，仅当运维显式设为 `false` 熔断时关闭） | `document.write` |
 | 发布已就绪版本 | `RAG_INGESTION_ENABLED` | `document.publish` |
 
 - 新版服务会返回 `write_diagnostics.disabled_flags`（未开启的配置名）和 `scope.write_permissions`（当前账号拥有的建库、写文档、发布权限）。只看当前操作所需的项。旧版缺少这两个字段时，按 `capabilities.provision / ingestion / batch_ingest` 和管理员配置核对，不能从 `permissions_count` 推断具体权限。
@@ -442,7 +442,8 @@ curl -sS "$DATAWORK_ORIGIN/v1/mcp" \
 - **Agent Plugins 1.0.0 规范边界**：Agent Plugins 1.0.0 将 `mcp.json` 中的 headers 视为静态数据且禁止环境变量展开，因此本包刻意保持 `mcp.json` 中 `mcpServers: {}` 为空，由宿主客户端安全管理鉴权信息。
 - **传输安全**：生产环境必须使用 **HTTPS**；如管理员在受控试用/演示环境提供了 HTTP 地址，请显式设置 `DATAWORK_ORIGIN`，仅使用短期 Token 并在测试结束后立即吊销。
 - **详细参考文档**：
-  - [MCP 工具参考手册（`docs/mcp-tools.md`）](./docs/mcp-tools.md) — 26 个 System MCP 工具与 4 个 Agent Bot MCP 工具的完整参数、权限与错误码说明。
+  - [MCP 工具参考手册（`docs/mcp-tools.md`）](./docs/mcp-tools.md) — **34 个** System MCP 工具与 **4 个** Agent Bot MCP 工具的完整参数、权限与错误码说明。
+  - [dw CLI 使用指南（`docs/dw.md`）](./docs/dw.md) — 纯 CLI 独立管理、目录同步、大文件 `--wait-timeout`（默认 `600s`）与插件控制面完整命令参考。
   - [Public REST API 快速参考（`docs/public-api.md`）](./docs/public-api.md) — 自动化入库、检索、任务轮询与大文件原件下载（> 10 MiB）接口说明。
   - [版本变更记录（`CHANGELOG.md`）](./CHANGELOG.md) — 随 DataWork 主版本同步的发布记录。
 - **开源协议**：基于 [Apache License 2.0](./LICENSE) 分发。

@@ -27,7 +27,7 @@ Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the use
 - `instance_version`: running DataWork application version string.
 - `write_diagnostics.disabled_flags` (optional) lists switch names whose effective value is not `true` for creation, staging, basic ingestion or structured/batch MCP ingestion. Only consider switches required by the requested operation.
 - `scope.write_permissions` (optional) lists current grants among `knowledge_base.create`, `document.write` and `document.publish`. An empty array means no such grant. Absence on older servers leaves grants unknown. Organization and library checks still apply.
-- Check `RAG_TRUSTED_API_ENABLED` and `RAG_INGESTION_ENABLED` for REST upload staging. MCP batch uploads and individual XLSX, HTML, HTM, JSON and JSONL files also need `RAG_FILE_INGEST_EXPANSION_ENABLED` and `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` (plus `RAG_PUBLIC_REST_FILE_INGEST_ENABLED` for direct REST / `dw ingest` structured uploads). `write_diagnostics.extraction_model_configured` indicates whether the default `extraction` model is configured for Document Profile backfill. A client needs a secure authorized multipart uploader to obtain an `upload_ref`. See [upload steps](./public-api.md).
+- Check `RAG_TRUSTED_API_ENABLED` and `RAG_INGESTION_ENABLED` for REST upload staging. Structured/batch ingestion switches (`RAG_FILE_INGEST_EXPANSION_ENABLED`, `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED`, `RAG_PUBLIC_REST_FILE_INGEST_ENABLED`) are **enabled by default** (only explicit `=false` disables them as an operational circuit breaker). `write_diagnostics.extraction_model_configured` indicates whether the default `extraction` model is configured for Document Profile backfill. A client needs a secure authorized multipart uploader to obtain an `upload_ref`. See [upload steps](./public-api.md).
 
 For L0 discovery, inspect `organization_vocabularies`, `root_paths` and `filter_operators` with `include_document_fields=true`. Use the same flat filters in `browse_knowledge_tree`, `retrieve_files` and `retrieve` with `document.read` and `rag.retrieve`. Direct metadata filtering searches the whole matching scope. Explicit `version_ids` remain limited to 20.
 
@@ -58,7 +58,7 @@ Use `tags.any`, `tags.all` and `tags.none` with canonical terms or aliases. Opti
 
 ### 1.3 Document, Version & Job Management (16 Tools)
 
-Write tools require the server-side feature flags (`RAG_PROVISION_ENABLED=true` for knowledge-base creation; `RAG_INGESTION_ENABLED=true` for document ingestion and lifecycle mutations; plus `RAG_FILE_INGEST_EXPANSION_ENABLED=true` & `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED=true` for `upload_documents_batch`). On read-only deployments (such as the default Demo), write tools return `503 service_unavailable`.
+Write tools require the server-side feature flags (`RAG_PROVISION_ENABLED=true` for knowledge-base creation; `RAG_INGESTION_ENABLED=true` for document ingestion and lifecycle mutations; structured/batch circuit-breaker flags `RAG_FILE_INGEST_EXPANSION_ENABLED` & `RAG_PUBLIC_MCP_FILE_INGEST_ENABLED` default to `true` unless explicitly set to `false`). On read-only deployments (such as the default Demo), write tools return `503 service_unavailable`.
 
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |

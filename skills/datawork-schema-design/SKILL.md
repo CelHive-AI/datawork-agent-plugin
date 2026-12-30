@@ -44,11 +44,14 @@ Every generated `vocab.json`, `profile.json`, and `.dwmeta.yaml` must satisfy th
    - Write concrete, evidence-grounded `instructions` for every field (e.g., exact date format, currency normalization, consolidated vs. standalone scope, when to leave empty instead of guessing).
 2. **Never duplicate built-in system metadata**:
    - Do **not** create custom fields for `file_name`, `document_id`, `version_id`, `source_hash`, or `published_at` (always returned natively).
-3. **SKOS-style controlled vocabularies (`vocab.json`)**:
-   - Use canonical `prefLabel` values plus common Chinese/English/abbreviation `altLabel` aliases so queries and uploads normalize automatically without duplicate tags.
-   - Reserve organization vocabularies for cross-KB facets (`doc_type`, `region`, `department`, `confidentiality`, `lifecycle_status`).
-4. **Separate logical classification from physical storage**:
-   - Use `hierarchy_path` / `.dwmeta.yaml` `path_rules` for deterministic zero-LLM-cost folder tagging, and reserve LLM Profile extraction for document-body facts (amounts, dates, counterparties, clauses).
+3. **Two-level SKOS controlled vocabularies (`vocab.json`) & Two-Stage Confirmation**:
+   - **Knowledge-base scope (default for project isolation)**: Put domain/project-specific facets (`doc_type`, clinical/case/engineering taxonomies) at `scope: "knowledge_base"` so sibling libraries in the same organization never pollute each other.
+   - **Organization scope (opt-in sharing)**: Reserve `scope: "organization"` strictly for cross-library governance facets (`confidentiality`, `department`, `region`, `lifecycle_status`) and bind them explicitly to target KBs (`vocab.bind`).
+   - Include canonical `canonical_value`, common Chinese/English/abbreviation `aliases`, optional `parent_canonical_value` (SKOS broader hierarchy), and concise `scope_note` definitions so async cataloging agents classify accurately.
+   - **Two-Stage Confirmation**: Start cold-start drafts at `lifecycle_mode: "draft"` (`strict_mode: false`), preview on 10–20 sample documents, let the user edit terms/aliases freely, then explicitly confirm and lock (`vocab.confirm` -> `lifecycle_mode: "active"`, `strict_mode: true`). Runtime out-of-vocabulary terms enter the OOV candidate pool (`vocab.resolve_oov` -> `promote` | `alias` | `reject`) instead of silently mutating formal vocabularies.
+4. **Separate `original_path` from L1 `virtual_path` & keep index fields minimal**:
+   - Keep `original_path` immutable for provenance and Tier 0 hints, and configure KB `virtual_path_policy` (`auto_organize` | `mirror_source_then_inbox` | `suggest_only`) for DataWork's L1 navigation tree.
+   - Keep `DocumentProfile` minimal (5–8 high-signal index fields for filtering/sorting/grouping) and defer heavy domain-specific analysis/ETL to Schema-on-Read queries via industry Agents/Skills.
 
 ## Step 4 — Generate Artifacts, Dry-Run Preview & Explicit Apply
 

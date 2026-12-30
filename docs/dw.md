@@ -69,11 +69,48 @@ dw batch publish "$BATCH" --dir ./contracts --ready-only --confirm --reason "采
 ## 配置迁移
 
 ```sh
-dw vocab export --kb "$KB" -o vocab.json
+dw vocab export --kb "$KB" [--scope all|knowledge_base|organization] -o vocab.json
+dw vocab apply --profile demo --kb "$DEST" -f vocab.json [--scope knowledge_base|organization] --dry-run
+dw vocab apply --profile demo --kb "$DEST" -f vocab.json [--scope knowledge_base|organization]
+dw vocab bind "$ORG_VOCAB_ID" --kb "$DEST"
+dw vocab clone "$SRC_VOCAB_ID" --kb "$DEST" --code doc_type --name "项目资料类型"
+dw vocab confirm "$KB_VOCAB_ID" --kb "$DEST" --scope knowledge_base --strict-mode true --confirm
+dw vocab resolve-oov "$KB_VOCAB_ID" --kb "$DEST" --raw "PET-CT" --action promote --scope-note "脑部正电子显像" --confirm
 dw profile export --kb "$KB" -o profile.json
-dw vocab apply --profile demo --kb "$DEST" -f vocab.json --dry-run
-dw vocab apply --profile demo --kb "$DEST" -f vocab.json
 dw profile apply --profile demo --kb "$DEST" -f profile.json
+```
+
+## 异步编目策略、近似范例检索、待审队列与 HITL 交互确认
+
+服务端与外部 Agent 共用同一份 `datawork-async-catalog` Skill：
+- **手动网页上传（`source_system=web`）**：服务端异步 Worker 按同一份 Skill 自动执行编目。
+- **CLI / MCP / 外部连接器上传（非 `web`）**：默认保持 `pending`，由外部 Agent 通过 `dw catalog pending` 拉取待编目文件，调用 `dw catalog exemplars` 检索库内已确认（`manual_locked` 优先）的近似路径/命名范例后，再用 `dw catalog apply` 回写建议。
+
+支持默认非交互（两段式 `--dry-run` → `--confirm`，适合 Agent 与 CI）以及可选 `--interactive` 终端逐条 HITL 确认（`[a]pprove / [e]dit / [r]eject / [s]kip`）：
+
+```sh
+# 1) 配置知识库双路径、逻辑重命名与异步编目策略
+dw catalog policy "$KB" --virtual-path-policy auto_organize --title-policy opaque_only \
+  --catalog-auto true --enforce-quality-gate false --confidence-threshold 0.85
+
+# 1b) 外部 Agent 拉取待编目文件与近似路径/命名范例（与服务端 Web 上传共用同一套范例检索与 Skill）
+dw catalog pending "$KB" --source mcp --limit 30
+dw catalog exemplars "$KB" --name "IMG_8492.jpg" --path "/微信转发/P001_脑电图" --limit 5
+
+# 2) 查看异步编目待审队列（或加 --interactive 逐条交互审批虚拟路径、逻辑标题与 OOV 新词）
+dw catalog review "$KB" --limit 50
+dw catalog review "$KB" --interactive
+
+# 3) 非交互审批、回滚与人工纠偏学习别名
+dw catalog approve "$KB" "$DOC_ID" --path /癫痫队列/P003/2024-11_复诊 --title "2024-11-05_P003_血药浓度监测报告.pdf" \
+  --learn-alias "$VOCAB_ID:$TERM_ID:AED-Level" --confirm
+dw catalog reject "$KB" "$DOC_ID" --confirm
+dw catalog rollback "$KB" "$DOC_ID" --confirm
+
+# 4) 跨文件疑似改版 / 近重复候选查看与 HITL 确认（可一键建立 supersedes / revision 关联）
+dw doc duplicates "$KB" --status pending_review
+dw doc duplicates "$KB" --interactive
+dw doc duplicate-resolve "$KB" "$CANDIDATE_ID" --decision confirm --link-kind supersedes --note "新版替代旧版" --confirm
 ```
 
 先按组织词表 code 合并标准词与别名，再用目标组织的词表 ID 绑定 Profile。Profile 写入前读取目标修订号，并发变化时返回 409。写入要求实时的目标库管理权限、document.write 和服务端入库开关。
@@ -87,8 +124,9 @@ MCP 协议不直接承载本地文件字节和大文件下载，`dw` CLI 提供�
 dw file stage ./contract.pdf --kb "$KB"
 
 # 2) 单文件或批量（最多 10 份）经 stage -> MCP 上传，并可选等待就绪后显式发布
+#    --wait 默认等待超时 600 秒，大 PDF 可用 --wait-timeout <10..3600> 或环境变量 DATAWORK_WAIT_TIMEOUT_SECONDS 调整
 dw file upload ./contract.pdf --kb "$KB" --path /采购 --tag area=华东 --description "采购合同" \
-  --wait --publish --confirm --reason "单文件入库验收"
+  --wait --wait-timeout 900 --publish --confirm --reason "单文件入库验收"
 dw file upload ./a.md ./b.md --kb "$KB" --wait --publish --confirm --reason "批量入库验收"
 
 # 3) 独立任务与远端批次控制
