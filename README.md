@@ -4,7 +4,7 @@
 
 **CelHive DataWork 官方 Agent Plugin 分发包。**
 
-内置 5 项场景化专业 Skill、完整 `dw` CLI 与跨平台 MCP 一键接入工具，安全连接 DataWork 知识库。
+内置 6 项场景化专业 Skill、完整 `dw` CLI 与跨平台 MCP 一键接入工具，安全连接 DataWork 知识库。
 
 [![版本](https://img.shields.io/badge/version-1.5.0-orange)](CHANGELOG.md)
 [![Agent Plugins](https://img.shields.io/badge/Agent_Plugins-1.0.0-0969da)](plugin.json)
@@ -12,7 +12,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-24.x-339933?logo=nodedotjs&logoColor=white)](docs/dw.md)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
-[最新更新](#最新更新) · [内置 Skills](#内置-skills-总览共-5-项) · [MCP 端点](#概览两套独立-mcp-端点) · [快速接入](#1-准备工作一键登录或获取凭证) · [dw CLI](docs/dw.md) · [多服务器隔离](#3-多服务器--独立租户实例接入指南不同服务器如何处理) · [更新记录](CHANGELOG.md)
+[最新更新](#最新更新) · [内置 Skills](#内置-skills-总览共-6-项) · [MCP 端点](#概览两套独立-mcp-端点) · [快速接入](#1-准备工作一键登录或获取凭证) · [dw CLI](docs/dw.md) · [多服务器隔离](#3-多服务器--独立租户实例接入指南不同服务器如何处理) · [更新记录](CHANGELOG.md)
 
 </div>
 
@@ -22,11 +22,12 @@
 
 **v1.5.0 · 2026 年 12 月**
 
-- **完整纯 CLI（`dw`）独立模式（#434、#436）：** 具备 Shell 能力的宿主只需配置 `DATAWORK_ORIGIN` 与 `DATAWORK_SYSTEM_TOKEN`（或 `--oauth`），即可无需挂载 MCP Server 一站式完成中台核心管理与数据操作，新增 4 个模块：`dw-sources.mjs`（数据源连接 CRUD/浏览/核验/同步与 Edge Token，严格 `--secret-env`/`--secret-file` 零明文密钥注入）、`dw-assets.mjs`（多模态快照预览、原子按需寻址、时间码检片）、`dw-plugins.mjs`（`dw org list`、脱敏 `dw model list` 与平台+企业两级实时鉴权插件配置控制面）以及 `dw-faq.mjs`（FAQ 全生命周期），并补齐 `dw kb get|update|delete|settings` 与 `--type data`/`--storage-policy` 建库。
-- **System MCP（`/v1/mcp`）扩展至 34 个工具（#364、#426、#432）：** 在 1.4.0-beta 29 个文档治理工具基础上，新增数据知识库只读 SQL/统计工具（`list_data_tables`、`query_data_table`）、多模态资产快照预览（`get_asset_preview`）、音视频时间码检索（`search_media_segments`）与原子化两步按需寻址（`resolve_asset_access`），并支持 `read_document_chunks(timecode_range)` 与库级 `storage_policy` 隔离。
-- **内置 5 项专业 Skill 与实例托管分发（#381、#400）：** 包含 `datawork-schema-design` 按需标准建模 Skill（`DCTERMS`/`SKOS`/`GB/T 9704`/`FIBO`/`XBRL` 等），并通过 `update-plugin.mjs` 支持实例/公开仓更新检测、SHA-256 校验与一键回滚。完整版本变更见 [CHANGELOG.md](CHANGELOG.md)，完整命令行参考见 [dw CLI 使用指南](docs/dw.md)。
+- **异步编目、两级 SKOS 治理、近似范例对齐与 HITL 闭环（#451–#454）：** 新增第 6 项内置 Skill `datawork-async-catalog`（服务端手动网页上传与外部 CLI/MCP Agent 共用同一份 Skill 事实源）与 `dw-catalog.mjs` 模块，提供 `dw catalog policy|pending|exemplars|apply|review [--interactive]|approve [--learn-alias]|reject|rollback`、`dw vocab bind|unbind|clone|confirm|resolve-oov` 以及 `dw doc duplicates [--scan] [--threshold] [--interactive]` / `duplicate-resolve`；System MCP（`/v1/mcp`）新增 8 个编目/范例/HITL 工具，总数扩展至 **42 个工具**。
+- **完整纯 CLI（`dw`）独立模式（#434、#436）：** 具备 Shell 能力的宿主只需配置 `DATAWORK_ORIGIN` 与 `DATAWORK_SYSTEM_TOKEN`（或 `--oauth`），即可无需挂载 MCP Server 一站式完成中台核心管理与数据操作，新增 5 个模块：`dw-catalog.mjs`（异步编目、范例检索、两级词表与 HITL 交互审批）、`dw-sources.mjs`（数据源连接 CRUD/浏览/核验/同步与 Edge Token，严格 `--secret-env`/`--secret-file` 零明文密钥注入）、`dw-assets.mjs`（多模态快照预览、原子按需寻址、时间码检片）、`dw-plugins.mjs`（`dw org list`、脱敏 `dw model list` 与平台+企业两级实时鉴权插件配置控制面）以及 `dw-faq.mjs`（FAQ 全生命周期），并补齐 `dw kb get|update|delete|settings` 与 `--type data`/`--storage-policy` 建库。
+- **System MCP（`/v1/mcp`）扩展至 42 个工具（#364、#426、#432、#451–#454）：** 在文档治理工具基础上，覆盖数据知识库只读 SQL/统计（`list_data_tables`、`query_data_table`）、多模态资产快照预览（`get_asset_preview`）、音视频时间码检索（`search_media_segments`）、原子化两步按需寻址（`resolve_asset_access`），以及异步编目、待编目队列、近似范例检索与 HITL 审批/去重（`apply_catalog_suggestion`、`rollback_catalog_suggestion`、`list_catalog_review_queue`、`list_pending_catalog_files`、`find_catalog_exemplars`、`resolve_catalog_review`、`list_duplicate_candidates`、`resolve_duplicate_candidate`）。
+- **内置 6 项专业 Skill 与实例托管分发（#381、#400、#451）：** 包含 `datawork-schema-design` 按需标准建模 Skill 与 `datawork-async-catalog` 渐进式异步编目 Skill，并通过 `update-plugin.mjs` 支持实例/公开仓更新检测、SHA-256 校验与一键回滚。完整版本变更见 [CHANGELOG.md](CHANGELOG.md)，完整命令行参考见 [dw CLI 使用指南](docs/dw.md)。
 
-## 内置 Skills 总览（共 5 项）
+## 内置 Skills 总览（共 6 项）
 
 | Skill 名称 | 触发场景与核心职责 |
 | --- | --- |
@@ -35,6 +36,7 @@
 | `datawork-knowledge` | **查知识、检索改写优化与精确证据/原件获取**：文档库混合检索与显式页码定向、空命中/低相关度时的拆解改写→文件锁定→关系追踪→版本核验优化循环、严格引用保留、`get_document_source`（≤10 MiB）与 REST 大文件回退及防提示词注入 |
 | `datawork-file-search` | **查文件、筛选标签/画像字段、文件关系与批量分析编排**：先用 `list_knowledge_bases(include_document_fields=true)` 发现真实字段 Schema、严格按 `tags`/`date`/`text`/`number` 构造过滤、零查询分页排序、`get_file_relations` 关联文件追溯及客户端侧跨文件批量抽取与溯源导出指引 |
 | `datawork-schema-design` | **文档类型分类与字段 Schema 建模**：按用户场景按需加载档案/公文/合同采购/财报/工程标准参考（`DCTERMS`/`SKOS`/`RiC-O`/`GB/T 9704`/`DA/T 46`/`FIBO`/`UBL`/`XBRL`/`IEC 61355`/`DITA`），生成 `vocab.json` / `profile.json` / `.dwmeta.yaml` 并经 `dw vocab\|profile apply --dry-run` 安全下发 |
+| `datawork-async-catalog` | **渐进式异步编目、双路径/逻辑命名与外置质检回写**：与服务端手动网页上传共用唯一 Skill；按 Tier 0 外壳 → Tier 1 大纲/2A 快照 → Tier 2 首页精读逐层升级，经 `list_pending_catalog_files` 拉取待编目文件、经 `find_catalog_exemplars` 对齐库内人工定稿范例，支持软门禁待审队列、OOV 新词治理、一键回滚与 `qc:*` 外置质检回写 |
 
 ---
 
@@ -55,7 +57,7 @@ DataWork 提供两套权限完全隔离的无状态 **Streamable HTTP** MCP 端�
 
 | Server 名称 | 端点路径 | 凭证类型 | 权限边界与工具能力 |
 | --- | --- | --- | --- |
-| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **34 个工具**：健康与诊断自检、知识库发现、虚拟目录树与 L1/L2 渐进阅读、混合检索/文件检索/跨文件证据比对、数据知识库只读 SQL 查询（`list_data_tables`/`query_data_table`）、多模态快照预览/时间码检索/原子按需寻址（`get_asset_preview`/`search_media_segments`/`resolve_asset_access`）、文件关联查询与手动 link/unlink、受下载策略保护的原件获取（`get_document_source`）、元信息热更新、受控归档/物理删除、版本与任务管理、外部数据源同步及可选受控写操作 |
+| `datawork-system` | `POST /v1/mcp` | **MCP OAuth 2.1（`dw_oat_...`，一键浏览器登录）** 或 **个人/管理员签发 Token（`dw_sys_...`）** | **实时按登录用户权限生效**（每次调用重检企业、组织、角色、知识库范围与下载策略），提供 **42 个工具**：健康与诊断自检、知识库发现、虚拟目录树与 L1/L2 渐进阅读、混合检索/文件检索/跨文件证据比对、数据知识库只读 SQL 查询（`list_data_tables`/`query_data_table`）、多模态快照预览/时间码检索/原子按需寻址（`get_asset_preview`/`search_media_segments`/`resolve_asset_access`）、异步渐进编目/近似范例检索/HITL 审批与去重（`apply_catalog_suggestion`/`find_catalog_exemplars`/`resolve_catalog_review`/`list_duplicate_candidates` 等 8 个工具）、文件关联查询与手动 link/unlink、受下载策略保护的原件获取（`get_document_source`）、元信息热更新、受控归档/物理删除、版本与任务管理、外部数据源同步及可选受控写操作 |
 | `datawork-agent-bot` | `POST /v1/mcp/agent` | 专用 Bot 凭证（`dw_mcp_...`） | 仅限于已发布的 `qa_agent` 业务场景 × 已启用的 `wecom_mcp_server` 连接器 × 绑定知识库交集，提供 **4 个工具**：`ask_agent`、`get_agent_info`、`health_check`、`get_agent_file` |
 
 > **零密钥安全边界**：请始终通过客户端原生密钥管理或环境变量注入 Token。切勿将任何真实 Token 写入本仓库、`mcp.json`、Skill、提示词或 Git 提交历史。

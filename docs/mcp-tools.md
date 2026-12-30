@@ -10,7 +10,7 @@ JSON-RPC batches are not supported, and request bodies are capped at 64 KiB. Bus
 
 ---
 
-## 1. System MCP (`POST /v1/mcp` — 34 Tools)
+## 1. System MCP (`POST /v1/mcp` — 42 Tools)
 
 Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the user or an administrator. DataWork re-evaluates user status, enterprise membership, organization role, knowledge-base scope, and `download_policy` on every call.
 
@@ -41,7 +41,7 @@ For L0 discovery, inspect `organization_vocabularies`, `root_paths` and `filter_
 
 Use `tags.any`, `tags.all` and `tags.none` with canonical terms or aliases. Optional `source_systems`, `published_range` and `source_modified_range` accept a source array and ISO ranges with inclusive `gte` and exclusive `lt`. Each filter has an optional `knowledge_base_id`, a `namespace` (default `profile`, also `source`, `system`, `tag`), `field`, `operator` and optional `value`. Use scalar values for `eq`, `neq`, `contains`, `prefix`, `gt`, `gte`, `lt`, `lte`, arrays for `contains_any`, `contains_all`, `not_in`, a pair for inclusive `between`, and omit the value for `is_empty` and `is_not_empty`. The legacy UUID-keyed `field_filters` remain available for file discovery. Correct a rejected filter using `recovery_hint`.
 
-`retrieve_files` returns `matched_total`, `normalized_filters`, optional `facets`, and per-version virtual URIs, tags and summaries. Check `scope_summary` and `zero_hit_diagnostics` in `retrieve`. Administrators can request `include_diagnostics: true` and up to 50 `explain_document_ids` to inspect document-level exclusions and candidate scores.
+`retrieve_files` returns `matched_total`, `normalized_filters`, optional `facets`, and per-version `display_title`, `original_file_name`, `original_path`, `hierarchy_path`, `virtual_path_source`, `catalog_status`, virtual URIs, tags, and summaries. Check `scope_summary` and `zero_hit_diagnostics` in `retrieve`. Administrators can request `include_diagnostics: true` and up to 50 `explain_document_ids` to inspect document-level exclusions and candidate scores.
 
 ### 1.2 Retrieval, Relations & Original Source (8 Tools)
 
@@ -103,6 +103,19 @@ Upload metadata applies per item on both upload tools. Pass a factual `descripti
 | `get_asset_preview` | Read-only | `document.read` | `knowledge_base_id`, `document_id`, `version_id?`, `artifact?` (`manifest`\|`cover`\|`preview`\|`sprite_sheet`\|`table_preview`\|`waveform`), `inline_bytes?` | Retrieve live-ACL-protected Layer 2A static asset snapshots and optional Layer 2B proxy metadata for published files (including `external_reference` zero-copy assets) without fetching external Master files. |
 | `search_media_segments` | Read-only | `document.read` | `query`, `knowledge_base_ids?`, `document_id?`, `media_kind?` (`video`\|`audio`), `speaker?`, `start_ms_min?`, `end_ms_max?`, `limit?` (1–50) | Search indexed video/audio transcripts and scene captions within live authorized scope and return exact timecode locators (`start_ms`, `end_ms`, `speaker`, `keyframe_key`) plus ACL-protected preview URLs. |
 | `resolve_asset_access` | Read-only | `document.read` + KB `download_policy` | `knowledge_base_id`, `document_id`, `version_id?`, `ttl_seconds?` (60–900) | Step 2 of atomic two-step retrieval: enforce live ACL and KB `download_policy` and return zero-proxy original access descriptor (`proxy_download` for `managed_blob`, short-lived S3/OSS SigV4 `presigned_url` with HTTP 206 Byte-Range, or `local_mount_uri` for NAS/`dw-edge` assets). |
+
+### 1.7 Async Cataloging, Exemplar Retrieval & HITL Governance (8 Tools)
+
+| Tool | Mode | Required Permission | Arguments | Purpose |
+| --- | --- | --- | --- | --- |
+| `list_pending_catalog_files` | Read-only | `knowledge.manage` + `document.write` | `knowledge_base_id`, `source_system?`, `limit?` (1–100) | List parsed files awaiting external Agent cataloging (`catalog_status="pending"`), including Tier 0 envelope clues and `is_opaque_filename` signals. |
+| `find_catalog_exemplars` | Read-only | `knowledge.manage` + `document.write` | `knowledge_base_id`, `query?`, `file_name?`, `original_path?`, `exclude_document_id?`, `limit?` (1–20) | Retrieve Top-K confirmed in-library catalog exemplars (`manual_locked` prioritized over `auto_applied`) via `pg_trgm` similarity so Agents align L1 virtual paths, logical titles, and SKOS tags with existing library conventions. |
+| `apply_catalog_suggestion` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `version_id?`, `suggested_virtual_path?`, `suggested_title?`, `tags?`, `profile_fields?`, `confidence`, `reasoning_tier`, `reasoning_summary?`, `evidence?` | Apply a progressive cataloging suggestion under KB `virtual_path_policy`, `title_policy`, and soft-gate invariants; never overwrites `original_path`, `original_file_name`, or `manual` locks; stages low-confidence or OOV items and stores a rollback snapshot. |
+| `rollback_catalog_suggestion` | Destructive write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `version_id?`, `expected_catalog_revision?` | Roll back the latest automated cataloging suggestion using its persisted rollback snapshot, restoring prior virtual path, logical title, and tags cleanly. |
+| `list_catalog_review_queue` | Read-only | `knowledge.manage` + `document.write` | `knowledge_base_id`, `limit?` (1–200) | List pending catalog review items (low-confidence virtual paths/titles/fields, candidate tags, and OOV terms) awaiting human or agent HITL review. |
+| `resolve_catalog_review` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `version_id?`, `action` (`approve`\|`reject`), `approved_virtual_path?`, `approved_title?`, `learn_aliases?` | Approve (locking virtual path, logical title, and fields as `manual_locked`) or reject a pending catalog review item, optionally learning corrected raw terms as SKOS aliases. |
+| `list_duplicate_candidates` | Read / optional scan | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id?`, `status?`, `scan?` (`true`\|`false`), `threshold?` (`0.3..1.0`), `limit?` (1–100) | List cross-document exact/near-duplicate and incremental revision (`revision_containment`) candidates for HITL review; pass `scan=true` to trigger an on-demand KB scan before listing. |
+| `resolve_duplicate_candidate` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `candidate_id`, `decision` (`confirmed_duplicate`\|`dismissed`), `link_relation_kind?`, `note?` | Confirm or dismiss a duplicate/revision candidate, optionally linking a formal file relation (`supersedes`, `revision`, `supplement`, `related`) atomically. |
 
 ---
 
