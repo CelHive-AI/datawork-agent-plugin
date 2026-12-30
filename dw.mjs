@@ -85,7 +85,7 @@ dw doc read <kb-uuid> <doc-uuid> <ver-uuid> (--section <id>|--pages <a-b>|--slid
 dw doc relations <kb-uuid> <doc-uuid> [--version <ver-uuid>] [--relation-type <type>] [--limit <n>]
 dw doc link <kb-uuid> <doc-uuid> <target-doc-uuid> [--kind related|reference|supersedes|revision|supplement|renewal|derived_from|approved_by] [--version <ver-uuid>] [--target-version <ver-uuid>] [--note <text>]
 dw doc unlink <kb-uuid> <doc-uuid> <relation-uuid> [--version <ver-uuid>]
-dw doc duplicates <kb-uuid> [--doc <doc-uuid>] [--status pending_review|confirmed_duplicate|dismissed|all] [--limit 1..100] [--interactive]
+dw doc duplicates <kb-uuid> [--doc <doc-uuid>] [--status pending_review|confirmed_duplicate|dismissed|all] [--scan] [--threshold 0.3..1] [--limit 1..100] [--interactive]
 dw doc duplicate-resolve <kb-uuid> <candidate-id> --decision confirm|dismiss [--link-kind supersedes|revision|supplement|related] [--note <text>] (--dry-run|--confirm)
 dw doc metadata <kb-uuid> <doc-uuid> [--version <ver-uuid>] [--path /dir] [--tag key=value] [--field key=value] [--description <text>] [--trigger-llm-l0]
 dw doc bulk-metadata --kb <uuid> [--from-path /old] [--to-path /new] [--match-tag k=v] [--add-tag k=v] [--remove-tag k=v] [--replace-tag old=v=>new=v] [--field k=v] [--rollback-file plan.json] (--dry-run|--confirm)
@@ -169,13 +169,13 @@ async function main() {
     'virtual-path-policy', 'title-policy', 'enforce-quality-gate', 'catalog-auto',
     'confidence-threshold', 'daily-limit', 'title', 'confidence', 'tier', 'summary',
     'expected-revision', 'code', 'strict-mode', 'raw', 'target-term', 'scope-note',
-    'decision', 'link-kind', 'source'
+    'decision', 'link-kind', 'source', 'threshold'
   ]
   const booleans = [
     'oauth', 'help', 'json', 'dry-run', 'resume', 'watch', 'failed-only', 'ready-only',
     'confirm', 'explain', 'retry', 'all', 'adopt-root', 'include-fields', 'wait',
     'publish', 'confirm-new-version', 'trigger-llm-l0', 'confirm-historical', 'fold-others', 'probe',
-    'interactive'
+    'interactive', 'scan'
   ]
   const {
     positionals: [command, sub, ...rest],

@@ -107,9 +107,9 @@ dw catalog approve "$KB" "$DOC_ID" --path /癫痫队列/P003/2024-11_复诊 --ti
 dw catalog reject "$KB" "$DOC_ID" --confirm
 dw catalog rollback "$KB" "$DOC_ID" --confirm
 
-# 4) 跨文件疑似改版 / 近重复候选查看与 HITL 确认（可一键建立 supersedes / revision 关联）
-dw doc duplicates "$KB" --status pending_review
-dw doc duplicates "$KB" --interactive
+# 4) 跨文件疑似改版 / 近重复候选查看（支持 --scan 按需全库扫描）与 HITL 确认（可一键建立 supersedes / revision 关联）
+dw doc duplicates "$KB" --status pending_review --scan
+dw doc duplicates "$KB" --scan --interactive
 dw doc duplicate-resolve "$KB" "$CANDIDATE_ID" --decision confirm --link-kind supersedes --note "新版替代旧版" --confirm
 ```
 

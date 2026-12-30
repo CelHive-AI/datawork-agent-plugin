@@ -506,6 +506,8 @@ export async function handleDuplicatesCommand(client, kbArg, options, io) {
     knowledge_base_id: kb,
     ...(options.doc ? { document_id: requireUuid(options.doc, '--doc') } : {}),
     ...(options.status ? { status: options.status } : {}),
+    ...(options.scan ? { scan: true } : {}),
+    ...(options.threshold !== undefined ? { threshold: Number(options.threshold) } : {}),
     ...(options.limit ? { limit: Number(options.limit) } : {})
   })
   if (!options.interactive) return list
