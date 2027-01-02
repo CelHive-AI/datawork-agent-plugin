@@ -10,7 +10,7 @@ JSON-RPC batches are not supported, and request bodies are capped at 64 KiB. Bus
 
 ---
 
-## 1. System MCP (`POST /v1/mcp` — 42 Tools)
+## 1. System MCP (`POST /v1/mcp` — 43 Tools)
 
 Authenticate using MCP OAuth 2.1 or a user-scoped system token issued by the user or an administrator. DataWork re-evaluates user status, enterprise membership, organization role, knowledge-base scope, and `download_policy` on every call.
 
@@ -104,7 +104,7 @@ Upload metadata applies per item on both upload tools. Pass a factual `descripti
 | `search_media_segments` | Read-only | `document.read` | `query`, `knowledge_base_ids?`, `document_id?`, `media_kind?` (`video`\|`audio`), `speaker?`, `start_ms_min?`, `end_ms_max?`, `limit?` (1–50) | Search indexed video/audio transcripts and scene captions within live authorized scope and return exact timecode locators (`start_ms`, `end_ms`, `speaker`, `keyframe_key`) plus ACL-protected preview URLs. |
 | `resolve_asset_access` | Read-only | `document.read` + KB `download_policy` | `knowledge_base_id`, `document_id`, `version_id?`, `ttl_seconds?` (60–900) | Step 2 of atomic two-step retrieval: enforce live ACL and KB `download_policy` and return zero-proxy original access descriptor (`proxy_download` for `managed_blob`, short-lived S3/OSS SigV4 `presigned_url` with HTTP 206 Byte-Range, or `local_mount_uri` for NAS/`dw-edge` assets). |
 
-### 1.7 Async Cataloging, Exemplar Retrieval & HITL Governance (8 Tools)
+### 1.7 Async Cataloging, Exemplar Retrieval, External QC & HITL Governance (9 Tools)
 
 | Tool | Mode | Required Permission | Arguments | Purpose |
 | --- | --- | --- | --- | --- |
@@ -116,6 +116,7 @@ Upload metadata applies per item on both upload tools. Pass a factual `descripti
 | `resolve_catalog_review` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `version_id?`, `action` (`approve`\|`reject`), `approved_virtual_path?`, `approved_title?`, `learn_aliases?` | Approve (locking virtual path, logical title, and fields as `manual_locked`) or reject a pending catalog review item, optionally learning corrected raw terms as SKOS aliases. |
 | `list_duplicate_candidates` | Read / optional scan | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id?`, `status?`, `scan?` (`true`\|`false`), `threshold?` (`0.3..1.0`), `limit?` (1–100) | List cross-document exact/near-duplicate and incremental revision (`revision_containment`) candidates for HITL review; pass `scan=true` to trigger an on-demand KB scan before listing. |
 | `resolve_duplicate_candidate` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `candidate_id`, `decision` (`confirmed_duplicate`\|`dismissed`), `link_relation_kind?`, `note?` | Confirm or dismiss a duplicate/revision candidate, optionally linking a formal file relation (`supersedes`, `revision`, `supplement`, `related`) atomically. |
+| `submit_external_qc_writeback` | Write | `knowledge.manage` + `document.write` | `knowledge_base_id`, `document_id`, `version_id?`, `checker_id`, `status`, `score?`, `note?`, `extra_tags?` | Record an external domain quality-check verdict as standardized `qc:*` tags and observation metadata on a document version without introducing blocking gates into DataWork core. |
 
 ---
 
